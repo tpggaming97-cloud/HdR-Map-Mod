@@ -77,9 +77,10 @@ local party = { {}, {}, {}, {} }   -- party1..4: class (0 = not shown), x, y on 
 
 local function Send(s)
     count = 0
-    Put(0xA5C, 12); Put(4, 4)
+    Put(0xA5C, 12); Put(5, 4)
     Put((s.hasPos and 1 or 0) + (s.instance and 2 or 0) + (s.capture and 4 or 0) + (s.facing and 8 or 0)
-        + (s.instance and s.hasPos and 16 or 0) + (s.shownInstance and 32 or 0) + (s.scan and 64 or 0), 8)
+        + (s.instance and s.hasPos and s.page ~= 31 and 16 or 0) + (s.shownInstance and 32 or 0)
+        + (s.scan and 64 or 0) + (s.liveBig and s.liveW and 128 or 0), 8)
     Put(s.map or 0, 16); Put(s.instance and s.page or 0, 5)
     Put(Clamp((s.x or 0) * 65535, 65535), 16)
     Put(Clamp((s.y or 0) * 65535, 65535), 16)
@@ -431,19 +432,37 @@ local function Journal()
     return type(dj) == "table" and type(dj.IsWorldMapOverlayAttached) == "function" and dj or nil
 end
 
--- DungeonJournal switches its small map off every time M is opened. Switch it on again (what its own button does) when M
--- closes and when a dungeon is entered, so the live map stays on the screen. /hdrmap small turns this off.
-local keepSmall = true
+-- DungeonJournal works out the live position only while one of its maps is up, and switches its small map off every time M
+-- is opened. We switch it on again (what its own button does) when M closes and when a dungeon is entered. Opened by us it
+-- is kept invisible: the window draws the big map from M, and only needs to know where the dot is. Opened by the player's
+-- own click it stays as it is.
+local smallMode = "hidden"    -- /hdrmap small: "hidden" or "shown"
+local smallIsOurs = false
 local function WantSmallMap()
-    if not (keepSmall and Journal() and IsInInstance()) then return end
+    if not (Journal() and IsInInstance()) then return end
     local db = _G.ForeverDungeonJournalDB
     if type(db) ~= "table" then return end
     if type(db.smallMap) ~= "table" then db.smallMap = {} end
+    smallIsOurs = not db.smallMap.on
     db.smallMap.on = true
+end
+
+-- DungeonJournal's current map: its picture frame, dungeon and floor. It tells every module when it draws one.
+local view, viewHooked
+local function HookJournal()
+    local dj = Journal()
+    if viewHooked or not dj or type(dj.RenderMapQuestPins) ~= "function" then return end
+    viewHooked = true
+    hooksecurefunc(dj, "RenderMapQuestPins", function(name, floor, holder, w, h)
+        if type(name) == "string" and holder and type(w) == "number" and type(h) == "number" and w > 0 and h > 0 then
+            view = { holder = holder, w = w, h = h, id = 32768 + Hash(name .. "|" .. tostring(floor or 1)) % 32767 }
+        end
+    end)
 end
 
 local mapHooked = false
 local function HookMap()
+    HookJournal()
     if mapHooked or not (WorldMapFrame and WorldMapFrame.HookScript) then return end
     mapHooked = true
     WorldMapFrame:HookScript("OnHide", function()
@@ -451,21 +470,74 @@ local function HookMap()
     end)
 end
 
-local JOURNAL_PAGE = 31   -- page number of the last picture of DungeonJournal's map
+-- The dot DungeonJournal puts on its map, 0..1 on the picture.
+local function JournalDot()
+    for _, child in ipairs({ view.holder:GetChildren() }) do
+        if child.edge and child.fill and child:IsShown() then
+            local _, anchor, _, x, y = child:GetPoint(1)
+            x, y = Plain(x), Plain(y)
+            if anchor == view.holder and x and y then
+                x, y = x / view.w, -y / view.h
+                if x >= 0 and x <= 1 and y >= 0 and y <= 1 then return x, y end
+            end
+        end
+    end
+end
+
+-- The dot is left out of the picture we copy.
+local hiddenDots = {}
+local function HideDot(hide)
+    for part in pairs(hiddenDots) do part:SetAlpha(1) end
+    hiddenDots = {}
+    if not hide or not view then return end
+    for _, child in ipairs({ view.holder:GetChildren() }) do
+        if child.edge and child.fill then
+            for _, part in ipairs({ child.edge, child.fill }) do hiddenDots[part] = true; part:SetAlpha(0) end
+        end
+    end
+end
+
+-- The picture on M, when all of it is showing (not zoomed in).
+local function PictureRect()
+    local journal = _G.ForeverDungeonJournalFrame
+    if not view or journal and (Plain(journal.dungeonMapZoom) or 1) > 1.001 then return end
+    local l, t, w, h = PixelRect(view.holder)
+    if l and w >= 100 and h >= 100 and l > -1 and t > -1 then return l, t, w, h end
+end
+
+local JOURNAL_PAGE = 31   -- page number that means "a picture of DungeonJournal's map"
 local journalOnMap = false
+local here31              -- { instance, id, x, y } of DungeonJournal's map for the place we are in
 local function FindLiveMap(open)
-    state.liveW, journalOnMap = nil, false
-    local dj = state.instance and Journal()
+    state.liveW, state.liveBig, journalOnMap = nil, nil, false
+    if here31 and here31.instance ~= state.map then here31 = nil end
+    if here31 then here31.x = nil end
+    local dj = state.instance and state.map and Journal()
     if not dj then return end
     local ok, attached = pcall(dj.IsWorldMapOverlayAttached)
     if not (ok and attached) then return end
+    if view and view.holder:IsVisible() then
+        if not here31 or here31.id ~= view.id then here31 = { instance = state.map, id = view.id } end
+        here31.x, here31.y = JournalDot()
+    end
     local l, t, w, h
     if open then
-        if state.map then journalMap[state.map] = true; journalOnMap = true end
+        journalMap[state.map] = true
+        journalOnMap = here31 ~= nil
+        state.liveBig = true
         l, t, w, h = BoxRect()
     else
         local small = _G.ForeverDungeonJournalSmallMap
-        if small and small:IsVisible() then l, t, w, h = PixelRect(small.body or small) end
+        if small and small:IsVisible() then
+            local hide = smallIsOurs and smallMode == "hidden"
+            if hide then
+                if small:GetAlpha() > 0 then small:SetAlpha(0) end
+                if small:GetScale() > 0.011 then small:SetScale(0.01) end
+            else
+                if small:GetAlpha() < 1 then small:SetAlpha(1) end
+                l, t, w, h = PixelRect(small.body or small)
+            end
+        end
     end
     if l and w >= 60 and h >= 60 and l > -1 and t > -1 then
         state.liveL, state.liveT = Clamp(l, 8191), Clamp(t, 8191)
@@ -671,7 +743,7 @@ local function UpdateMap(now, dungeon)
     SetVisible(cover, planned)
 
     local key, id
-    if journalOnMap then key, id = "j" .. state.map, state.map
+    if journalOnMap then key, id = "j" .. here31.id, here31.id
     elseif planned then key, id = "p" .. state.map .. ":" .. state.page, state.map
     elseif open and state.instance and not dungeon then key, id = "i" .. (state.map or 0), state.map
     elseif open and not state.instance then id = Plain(WorldMapFrame:GetMapID()); key = id and "m" .. id end
@@ -682,12 +754,12 @@ local function UpdateMap(now, dungeon)
     end
     -- A map that was copied a moment ago is not copied (and its arrows not hidden) again.
     -- An instance without a plan of ours (battlegrounds): copy what the map shows, again every 3 seconds.
-    -- DungeonJournal's map: again every 5 seconds, so the window keeps its last picture when no live map is showing.
     local kind = key:sub(1, 1)
-    if key ~= copy.key or (copy.phase == "done" and (kind == "i" or kind == "j") and now - copy.time >= (kind == "j" and 5 or 3)) then
+    if key ~= copy.key or (copy.phase == "done" and kind == "i" and now - copy.time >= 3) then
         local last = copied[key]
-        if kind == "j" then CopyStart(now, key, true, id, JOURNAL_PAGE, BoxRect)
-        elseif last and not (state.instance and not planned) and now - last < (planned and 300 or 30) then
+        if kind == "j" and not (last and now - last < 30) then
+            CopyStart(now, key, true, id, JOURNAL_PAGE, PictureRect, nil, HideDot)
+        elseif last and kind ~= "i" and now - last < (planned and 300 or 30) then
             CopyStop()
             copy = { phase = "done", key = key, time = now }
         elseif planned then CopyStart(now, key, true, id, state.page, CanvasRect, PageLoaded, HideHere)
@@ -726,14 +798,15 @@ local function Update()
     SendRoom(now)
     if scan and state.instance then ScanStop("stopped, you entered an instance.") end
     if scan then state.liveW = nil; ScanStep(now) else UpdateMap(now, dungeon) end
-    -- No live map now, but DungeonJournal's was copied here: the window shows that picture instead of our plan.
-    local page, hasPos = state.page, state.hasPos
-    if state.instance and state.map and copied["j" .. state.map] then
-        state.page, state.hasPos = JOURNAL_PAGE, false
+    -- Where DungeonJournal has a map, the window shows its picture with its dot instead of our plan and room.
+    local map, page, hasPos, x, y = state.map, state.page, state.hasPos, state.x, state.y
+    if state.instance and here31 and not scan then
+        state.map, state.page, state.hasPos = here31.id, JOURNAL_PAGE, here31.x ~= nil
+        state.x, state.y = here31.x or x, here31.y or y
         for i = 1, 4 do party[i].class = 0 end
     end
     Send(state)
-    state.page, state.hasPos = page, hasPos
+    state.map, state.page, state.hasPos, state.x, state.y = map, page, hasPos, x, y
 end
 
 local elapsed = 0
@@ -745,7 +818,7 @@ strip:SetScript("OnUpdate", function(_, dt)
 end)
 strip:SetScript("OnEvent", function(_, event, ...)
     if event == "CHAT_MSG_ADDON" then ReadRoom(...); return end
-    if event == "PLAYER_ENTERING_WORLD" then WantSmallMap() end
+    if event == "PLAYER_ENTERING_WORLD" then HookJournal(); WantSmallMap() end
     Layout()
 end)
 strip:RegisterEvent("CHAT_MSG_ADDON")
@@ -760,8 +833,9 @@ SlashCmdList.HDRMAPMOD = function(msg)
     msg = (msg or ""):lower():match("^%s*(.-)%s*$")
     if msg == "scan" then ScanStart(); return end
     if msg == "small" then
-        keepSmall = not keepSmall
-        Say("DungeonJournal's small map is " .. (keepSmall and "opened by itself in dungeons." or "left alone until you reload."))
+        smallMode = smallMode == "hidden" and "shown" or "hidden"
+        Say(smallMode == "hidden" and "DungeonJournal's small map is hidden in the game."
+            or "DungeonJournal's small map stays on the screen. Open and close the map (M) once.")
         return
     end
     if msg == "off" then
@@ -773,8 +847,9 @@ SlashCmdList.HDRMAPMOD = function(msg)
     local seen = 0
     for i = 1, 4 do if (party[i].class or 0) > 0 then seen = seen + 1 end end
     if state.instance then
-        Say(state.liveW and "DungeonJournal's live map is on the second monitor."
-            or Journal() and "DungeonJournal found, but its live map is not on the screen. Open and close the map (M) once."
+        Say(here31 and ("DungeonJournal's map is on the second monitor, %s."):format(
+                here31.x and ("live position %.1f, %.1f"):format(here31.x * 100, here31.y * 100) or "but DungeonJournal shows no position now")
+            or Journal() and "DungeonJournal found, but it has not shown a map here yet. Open and close the map (M) once."
             or "DungeonJournal not found: showing the plan and your room.")
     end
     Say(("%s, map %s%s, %s, %d group members on this map. Commands: /hdrmap scan, /hdrmap small, /hdrmap on, /hdrmap off"):format(

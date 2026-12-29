@@ -345,7 +345,7 @@ namespace MinimapMonitor2
     public class Link
     {
         public const int Block = 3, Blocks = 130;
-        public bool HasPos, InInstance, Capture, HasFacing, ShownInstance;
+        public bool HasPos, InInstance, Capture, HasFacing, ShownInstance, Big;
         public int Map, Page, Shown, ShownPage, Seq;
         public int Scan = -1;         // procente, cat timp se salveaza toate dungeon-urile
         public double X, Y, Facing;   // X, Y: 0..1; Facing: grade, spre stanga fata de nord
@@ -381,10 +381,10 @@ namespace MinimapMonitor2
             for (int i = 0; i < 23; i++) sum = (sum * 31 + w[i]) & 0xFFFF;
             if (sum != w[23]) return null;
             Link l = new Link(); l.w = w;
-            if (l.Get(12) != 0xA5C || l.Get(4) != 4) return null;
+            if (l.Get(12) != 0xA5C || l.Get(4) != 5) return null;
             int f = l.Get(8);
             l.HasPos = (f & 1) != 0; l.InInstance = (f & 2) != 0; l.Capture = (f & 4) != 0; l.HasFacing = (f & 8) != 0;
-            l.ShownInstance = (f & 32) != 0;
+            l.ShownInstance = (f & 32) != 0; l.Big = (f & 128) != 0;
             l.Map = l.Get(16); l.Page = l.Get(5); l.X = l.Get(16) / 65535.0; l.Y = l.Get(16) / 65535.0;
             int turn = l.Get(10); l.Facing = turn * 360.0 / 1024;
             if ((f & 64) != 0) { l.Scan = turn; l.HasFacing = false; }
@@ -437,9 +437,12 @@ namespace MinimapMonitor2
             Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "MinimapMonitor2"), "config.txt");
         string MapDir { get { return Path.Combine(Path.GetDirectoryName(cfg), "maps"); } }
         // In dungeon minimapul sta langa harta; in rest harta ia tot monitorul.
-        bool Dungeon { get { return mode == Mode.Map && link != null && link.InInstance; } }
+        bool Inside { get { return mode == Mode.Map && link != null && link.InInstance; } }
+        // Pagina 31: poza hartii DungeonJournal, cu punctul lui live. Se poarta ca o harta de zona.
+        bool Journal { get { return Inside && link.Page == 31; } }
+        bool Dungeon { get { return Inside && link.Page != 31; } }
         // DungeonJournal isi arata harta live in joc: o oglindim pe toata fereastra.
-        bool Live { get { return Dungeon && linked && link.LiveRect.Width >= 60 && link.LiveRect.Height >= 60; } }
+        bool Live { get { return Inside && linked && (link.Big || mapImage == null) && link.LiveRect.Width >= 60 && link.LiveRect.Height >= 60; } }
         bool Mirror { get { return mode == Mode.Minimap || Dungeon; } }
 
         public MirrorForm()
@@ -546,7 +549,7 @@ namespace MinimapMonitor2
             if (evenTick) ReadLink();
             bool now = (DateTime.UtcNow - linkTime).TotalSeconds < 3;
             if (now != linked) { linked = now; UpdateThumb(); Invalidate(); }
-            if (link != null && link.HasPos && !link.InInstance) MoveArrow();
+            if (link != null && link.HasPos && !Dungeon) MoveArrow();
             if (link != null) MoveMates();
         }
 
@@ -559,7 +562,7 @@ namespace MinimapMonitor2
                 l = Link.Read(b);
             }
             if (l == null) return;
-            bool wasDungeon = Dungeon;
+            bool wasDungeon = Dungeon, wasLive = Live;
             Link old = link;
             link = l; linkTime = DateTime.UtcNow;
             if (old == null || old.InInstance != l.InInstance || old.Map != l.Map || old.Page != l.Page) viewPage = 0;
@@ -567,7 +570,7 @@ namespace MinimapMonitor2
             if (l.Map != 0 && key != mapKey) { mapKey = key; arrow = false; Array.Clear(mate, 0, 4); LoadMapImage(); }
             if (old == null || old.Scan != l.Scan || (l.InInstance && (old.HasPos != l.HasPos || old.X != l.X || old.Y != l.Y))) Invalidate();
             if (old == null || old.LiveRect != l.LiveRect) { DropFit(); UpdateThumb(); Invalidate(); }
-            if (Dungeon != wasDungeon) { DropFit(); UpdateThumb(); Invalidate(); }
+            if (Dungeon != wasDungeon || Live != wasLive) { DropFit(); UpdateThumb(); Invalidate(); }
             CopyMap(l);
         }
 
@@ -617,6 +620,7 @@ namespace MinimapMonitor2
             if (mapImage != null) mapImage.Dispose();
             mapImage = b;
             DropFit();
+            UpdateThumb();
             Invalidate();
         }
 
@@ -706,6 +710,7 @@ namespace MinimapMonitor2
             {
                 string m = scanning ? "Saving dungeon maps: " + link.Scan + "%\nDo not cover the game window."
                     : !linked ? "Waiting for the HdR Map Mod addon..."
+                    : Journal ? "Open the map (M) once here.\nIt will stay on this monitor, with you on it."
                     : (Dungeon ? "This dungeon map is not saved yet.\nOpen the map (M) here,\nor type /hdrmap scan once in a city."
                                : "Open the map (M) once in this zone.\nIt will stay here, with you on it.");
                 g.TextRenderingHint = TextRenderingHint.AntiAlias;
@@ -762,6 +767,14 @@ namespace MinimapMonitor2
             g.ScaleTransform(u, u);
             using (Brush glow = new SolidBrush(Color.FromArgb(70, Theme.Blue))) g.FillEllipse(glow, -26, -26, 52, 52);
             using (Pen ring = new Pen(Theme.Blue, 2)) g.DrawEllipse(ring, -26, -26, 52, 52);
+            if (!link.HasFacing)
+            {
+                // DungeonJournal da locul, nu si directia: punct in loc de sageata.
+                using (Brush b = new SolidBrush(Theme.Orange)) g.FillEllipse(b, -10, -10, 20, 20);
+                using (Pen p = new Pen(Color.Black, 2)) g.DrawEllipse(p, -10, -10, 20, 20);
+                g.Restore(st);
+                return;
+            }
             g.RotateTransform((float)-facing);
             PointF[] tri = new PointF[] { new PointF(0, -19), new PointF(13, 15), new PointF(0, 7), new PointF(-13, 15) };
             using (Brush b = new SolidBrush(Theme.Orange)) g.FillPolygon(b, tri);
@@ -1098,7 +1111,7 @@ namespace MinimapMonitor2
             // Intr-o fereastra mica textul ar acoperi harta.
             if (help && ClientSize.Width >= 800 && ClientSize.Height >= 450 && mode != Mode.Menu) t += (t.Length > 0 ? "\n\n" : "") + (mode == Mode.Minimap
                 ? "S  -  select minimap\nWheel, + / -  -  zoom\nArrows  -  move\n2  -  Map"
-                : (linked ? (Live ? "DungeonJournal: live map" : "Addon: connected") : "Addon: no signal (needs version 4)") + "\nWheel, + / -  -  zoom\nDrag edges  -  resize\nR / double-click  -  " + (mapFull ? "window" : "full screen")
+                : (linked ? (Live || Journal ? "DungeonJournal: live map" : "Addon: connected") : "Addon: no signal (needs version 5)") + "\nWheel, + / -  -  zoom\nDrag edges  -  resize\nR / double-click  -  " + (mapFull ? "window" : "full screen")
                     + (mapFull ? "" : "\nDrag inside  -  move") + (Dungeon ? "\nPageUp / PageDown  -  floor" : "") + "\n1  -  Minimap"
                     + (Dungeon && !haveRegion ? " (pick it once\n      to see it here too)" : ""))
                 + "\nM  -  other monitor\nH  -  hide this text\nEsc  -  menu";

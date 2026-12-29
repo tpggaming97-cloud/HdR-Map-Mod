@@ -105,25 +105,39 @@ print("pins always come back: ok")
 run("after", 400); open = true; run("after", 20); local before = #alphas; touched = {}; run("after", 100); open = false; run("after", 5); open = true; run("after", 20)
 assert(#alphas == before and not next(touched), "zone map: arrows hidden again")
 print("open zone map is left alone: ok"); open = false
--- with DungeonJournal: its map stays on M and is mirrored, ours stays away
+-- with DungeonJournal: its map stays on M, its picture is copied without the dot, and the dot is sent live
 local plan, attached = frames.HdRMapModPlan, false
-ForeverDungeonJournal_NS = { IsWorldMapOverlayAttached = function() return attached end }
-ForeverDungeonJournalSmallMap = widget("Frame"); rawset(ForeverDungeonJournalSmallMap, "body", widget("Frame"))
-inst, iid, open = true, 36, false; run("journal-nothing", 3)
-attached = true; run("journal-small", 3)
-open = true; run("journal-M", 20); assert(not shown[plan], "our plan covers DungeonJournal")
-run("journal-M", 60)
--- M closes: the small map must be asked for, and until it is there the last picture of the journal's map is shown
+hooksecurefunc = function(t, k, f) local old = t[k]; t[k] = function(...) old(...); f(...) end end
+ForeverDungeonJournal_NS = { IsWorldMapOverlayAttached = function() return attached end, RenderMapQuestPins = function() end }
 ForeverDungeonJournalDB = { smallMap = { on = false } }
-open, attached = false, false; for _, f in ipairs(onHide) do f() end
-assert(ForeverDungeonJournalDB.smallMap.on, "small map not switched on when M closes"); run("journal-picture", 3)
-attached = true; run("journal-small-again", 3); attached = false
+local small = widget("Frame"); rawset(small, "body", widget("Frame")); shown[small] = false
+local alpha, scale = 1, 0.7
+rawset(small, "GetAlpha", function() return alpha end); rawset(small, "SetAlpha", function(_, a) alpha = a end)
+rawset(small, "GetScale", function() return scale end); rawset(small, "SetScale", function(_, v) scale = v end)
+ForeverDungeonJournalSmallMap = small; ForeverDungeonJournalFrame = { dungeonMapZoom = 1 }
+local holder, dot = widget("Frame"), widget("Frame")
+local function part() local p = { a = 1 }; p.SetAlpha = function(self, a) self.a = a end; return p end
+rawset(dot, "edge", part()); rawset(dot, "fill", part())
+local dx, dy = 200, -300
+rawset(dot, "GetPoint", function() return "CENTER", holder, "TOPLEFT", dx, dy end)
+rawset(holder, "GetChildren", function() return widget("Frame"), dot end)
+local function draw(floor) ForeverDungeonJournal_NS.RenderMapQuestPins("The Deadmines", floor, holder, 1000, 600) end
+local function closeM() open, attached = false, false; for _, f in ipairs(onHide) do f() end end
+inst, iid, open = true, 36, false; run("journal-nothing", 3)
+open = true; run("journal-M-wait", 1); attached = true; draw(1); run("journal-M", 5)
+assert(dot.fill.a == 0, "dot is in the copied picture"); run("journal-M", 60); assert(dot.fill.a == 1, "dot left hidden")
+assert(not shown[plan], "our plan covers DungeonJournal")
+closeM(); assert(ForeverDungeonJournalDB.smallMap.on, "small map not switched on when M closes"); run("journal-closed", 2)
+attached, shown[small] = true, true; draw(1); run("journal-hidden-small", 2); assert(alpha == 0 and scale <= 0.011, "small map visible")
+dx = 500; run("journal-moved", 2); draw(2); run("journal-floor2", 2)
+-- opened by the player's own click: stays visible
+ForeverDungeonJournalDB.smallMap.on = true; scale = 0.7; closeM(); attached = true; run("journal-own-small", 2)
+assert(alpha == 1 and scale == 0.7, "the player's own small map was hidden")
 ForeverDungeonJournalDB.smallMap.on = false; strip.scripts.OnEvent(strip, "PLAYER_ENTERING_WORLD")
 assert(ForeverDungeonJournalDB.smallMap.on, "small map not switched on when a dungeon is entered")
 inst = false; ForeverDungeonJournalDB.smallMap.on = false; strip.scripts.OnEvent(strip, "PLAYER_ENTERING_WORLD")
 assert(not ForeverDungeonJournalDB.smallMap.on, "small map switched on outside"); inst = true
-open = true
-run("journal-world", 20); assert(not shown[plan], "our plan covers the world map button")
+attached, shown[small] = false, false; open = true; run("journal-world", 20); assert(not shown[plan], "our plan covers the world map button")
 open = false; run("journal-off", 2)
 iid = 43; open = true; run("journal-unknown", 20); assert(shown[plan], "no fallback plan"); open = false; run("journal-off", 1)
 print("DungeonJournal keeps its map: ok")
