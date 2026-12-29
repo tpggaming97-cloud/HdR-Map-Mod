@@ -49,6 +49,7 @@ Programul nu folosește internetul, nu citește memoria jocului și nu trimite t
 ## De știut
 
 - În instanțe jocul nu dă poziția addonurilor. Cercul YOU arată mijlocul camerei în care ești, după numele ei, nu poziția exactă. Unele camere sau dungeons nu au nume cunoscut.
+- Grupul apare ca puncte în culoarea clasei. În open world pozițiile vin de la joc, doar pentru cei de pe aceeași hartă. În dungeon apar doar cei care au și ei addonul, după camera în care sunt.
 - Pozițiile bossilor sunt aproximative. Scholomance are planul, dar fără bossi. The Underbelly (Dalaran) are bossii, dar fără imagine.
 - Proiectul nu e afiliat cu Blizzard și nu e aprobat de Blizzard. Îl folosești pe riscul tău.
 

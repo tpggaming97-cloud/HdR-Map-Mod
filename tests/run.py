@@ -5,15 +5,16 @@ o = subprocess.run(['texlua', here + '/sim.lua', here + '/../HdRMapMod'], captur
 print(o.stderr[-1500:]); last = None; pages = set(); prev = None
 for L in o.stdout.splitlines():
     tag, _, b = L.partition('\t')
-    if len(b) != 192 or set(b) - set('01'): print(L[:300]); continue
+    if len(b) != 336 or set(b) - set('01'): print(L[:300]); continue
     pos = 0
     def g(n):
         global pos
         v = int(b[pos:pos+n], 2); pos += n; return v
-    w = [int(b[i*16:i*16+16], 2) for i in range(12)]; s = 7
-    for v in w[:11]: s = (s * 31 + v) % 65536
-    assert s == w[11] and g(12) == 0xA5C and g(4) == 2
+    w = [int(b[i*16:i*16+16], 2) for i in range(21)]; s = 7
+    for v in w[:20]: s = (s * 31 + v) % 65536
+    assert s == w[20] and g(12) == 0xA5C and g(4) == 3
     f = g(8); r = dict(fl=f, map=g(16), page=g(5), x=round(g(16)/65535, 4), y=round(g(16)/65535, 4), face=g(10), shown=g(16), sp=g(5), rect=(g(13), g(13), g(13), g(13)), seq=g(8))
+    r['party'] = [t for t in ((g(4), round(g(16)/65535, 3), round(g(16)/65535, 3)) for _ in range(4)) if t[0]]
     if tag == 'scan':
         if f & 4: assert f & 32 and f & 64; pages.add((r['shown'], r['sp']))
         continue

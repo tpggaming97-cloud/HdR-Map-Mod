@@ -1,12 +1,13 @@
 -- HdR Map Mod
--- 1. Draws a strip of 64 x 3 px blocks in the top-left corner of the game. The HdR Map Mod window reads it from the
+-- 1. Draws a strip of 112 x 3 px blocks in the top-left corner of the game. The HdR Map Mod window reads it from the
 --    screen. Nothing else leaves the game.
 -- 2. Inside a dungeon, M shows the dungeon's floor plan with its bosses (Dungeons.lua).
 -- Outdoors it sends the position the game gives to addons. In instances the game gives none: there it only knows the
--- room, from the area name the game shows, and marks the middle of that room.
+-- room, from the area name the game shows, and marks the middle of that room. Group members outdoors come from the
+-- game too; in a dungeon only those who also run this addon are shown, by the room they send to the group.
 
 local _, ns = ...
-local BLOCK, BLOCKS = 3, 64
+local BLOCK, BLOCKS = 3, 112
 local INTERVAL = 0.1          -- 10 updates per second
 local W, H = 1002, 668        -- canvas of a floor plan
 
@@ -64,10 +65,11 @@ local function Put(value, n)
 end
 
 local state = { seq = 0, page = 0 }
+local party = { {}, {}, {}, {} }   -- party1..4: class (0 = not shown), x, y on the map being sent
 
 local function Send(s)
     count = 0
-    Put(0xA5C, 12); Put(2, 4)
+    Put(0xA5C, 12); Put(3, 4)
     Put((s.hasPos and 1 or 0) + (s.instance and 2 or 0) + (s.capture and 4 or 0) + (s.facing and 8 or 0)
         + (s.instance and s.hasPos and 16 or 0) + (s.shownInstance and 32 or 0) + (s.scan and 64 or 0), 8)
     Put(s.map or 0, 16); Put(s.instance and s.page or 0, 5)
@@ -78,9 +80,16 @@ local function Send(s)
     Put(s.shown or 0, 16); Put(s.shownPage or 0, 5)
     Put(s.left or 0, 13); Put(s.top or 0, 13); Put(s.width or 0, 13); Put(s.height or 0, 13)
     Put(s.seq % 256, 8)
-    while count < 176 do Put(0, 1) end
+    for i = 1, 4 do
+        local p = party[i]
+        local class = p.class or 0
+        Put(class, 4)
+        Put(class > 0 and Clamp(p.x * 65535, 65535) or 0, 16)
+        Put(class > 0 and Clamp(p.y * 65535, 65535) or 0, 16)
+    end
+    while count < 320 do Put(0, 1) end
     local sum = 7
-    for w = 0, 10 do
+    for w = 0, 19 do
         local v = 0
         for i = 1, 16 do v = v * 2 + bits[w * 16 + i] end
         sum = (sum * 31 + v) % 65536
@@ -244,6 +253,13 @@ local function PageLoaded()
     return true
 end
 
+-- Group members on the plan, in the game.
+local mates = {}
+for i = 1, 4 do
+    mates[i] = Disc(marks, 14, 1, 1, 1, "OVERLAY")
+    mates[i]:Hide()
+end
+
 -- Which room ----------------------------------------------------------------------------------------------------------
 
 -- 32-bit FNV-1a, as the room names in Dungeons.lua are stored.
@@ -348,12 +364,17 @@ local function CopyStep(now)
     end
 end
 
--- The game's own arrow and the group's on the zone map.
+-- The game's own arrow and the group's on the zone map. The hidden pins are remembered, so they always come back:
+-- also when a fight starts or the map is closed in the middle of a copy.
+local hiddenPins = {}
 local function HidePlayers(hide)
-    if InCombatLockdown() then return end
+    for pin in pairs(hiddenPins) do pin:SetAlpha(1) end
+    hiddenPins = {}
+    if not hide then return end
     pcall(function()
         for pin in WorldMapFrame:EnumeratePinsByTemplate("GroupMembersPinTemplate") do
-            pin:SetAlpha(hide and 0 or 1)
+            hiddenPins[pin] = true
+            pin:SetAlpha(0)
         end
     end)
 end
@@ -362,6 +383,7 @@ local hereWanted = false
 local function HideHere(hide)
     here:SetShown(hereWanted and not hide)
     hereText:SetShown(hereWanted and not hide)
+    for i, m in ipairs(mates) do m:SetShown(not hide and state.instance and (party[i].class or 0) > 0 or false) end
 end
 
 local function ZoneRect()
@@ -438,7 +460,73 @@ end
 local function ShowHere(x, y)
     hereWanted = x ~= nil
     if x then here:ClearAllPoints(); here:SetPoint("CENTER", marks, "TOPLEFT", x * W, -y * H) end
+    for i, m in ipairs(mates) do
+        local p = party[i]
+        if (p.class or 0) > 0 then
+            -- A room has one spot for everybody in it: spread the dots around it.
+            local angle = math.pi * (i / 2 - 0.25)
+            local c = p.color
+            m:SetColorTexture(c and c.r or 1, c and c.g or 1, c and c.b or 1, 1)
+            m:ClearAllPoints()
+            m:SetPoint("CENTER", marks, "TOPLEFT", p.x * W + 22 * math.cos(angle), -p.y * H + 22 * math.sin(angle))
+        end
+    end
     HideHere(copy.hidden)
+end
+
+-- Group ---------------------------------------------------------------------------------------------------------------
+
+local PREFIX = "HdRMapMod"
+local rooms = {}       -- [full name] = { iid, page, x, y, time } as members with this addon sent it
+local sentText, sentTime = nil, 0
+
+-- Tell the group which room we are in: when it changes, and every 10 seconds.
+local function SendRoom(now)
+    if not (state.instance and state.hasPos) or not IsInGroup() then sentText = nil; return end
+    local text = ("%d:%d:%d:%d"):format(state.map, state.page, Clamp(state.x * 1000, 1000), Clamp(state.y * 1000, 1000))
+    if now - sentTime < (text == sentText and 10 or 1) then return end
+    sentText, sentTime = text, now
+    local channel = IsInGroup(LE_PARTY_CATEGORY_INSTANCE or 2) and "INSTANCE_CHAT" or IsInRaid() and "RAID" or "PARTY"
+    pcall(C_ChatInfo.SendAddonMessage, PREFIX, text, channel)
+end
+
+local function ReadRoom(prefix, text, _, sender)
+    prefix, text, sender = Plain(prefix), Plain(text), Plain(sender)
+    if prefix ~= PREFIX or type(text) ~= "string" or type(sender) ~= "string" then return end
+    local iid, page, x, y = text:match("^(%d+):(%d+):(%d+):(%d+)$")
+    if not iid then return end
+    x, y = tonumber(x) / 1000, tonumber(y) / 1000
+    if x > 1 or y > 1 then return end
+    rooms[Ambiguate(sender, "none")] = { tonumber(iid), tonumber(page), x, y, GetTime() }
+end
+
+local function UpdateParty(now)
+    for i = 1, 4 do
+        local p, unit = party[i], "party" .. i
+        p.class = 0
+        if UnitExists(unit) then
+            local x, y
+            if state.instance then
+                local name = Plain(GetUnitName(unit, true))
+                local r = name and rooms[name]
+                if r and r[1] == state.map and r[2] == state.page and now - r[5] < 25 then x, y = r[3], r[4] end
+            elseif state.map then
+                local pos = C_Map.GetPlayerMapPosition(state.map, unit)
+                if pos then
+                    x, y = pos:GetXY()
+                    x, y = Plain(x), Plain(y)
+                end
+            end
+            -- 0, 0 is what the game answers for somebody who is not on this map.
+            if x and y and x >= 0 and x <= 1 and y >= 0 and y <= 1 and (x > 0 or y > 0) then
+                local _, file, id = UnitClass(unit)
+                id, file = Plain(id), Plain(file)
+                p.class = type(id) == "number" and id >= 1 and id <= 13 and id or 14
+                p.color = file and RAID_CLASS_COLORS and RAID_CLASS_COLORS[file]
+                p.x, p.y = x, y
+            end
+        end
+    end
 end
 
 -- Saving all maps -----------------------------------------------------------------------------------------------------
@@ -540,6 +628,8 @@ local function Update()
         end
         state.facing = Plain(GetPlayerFacing())
     end
+    UpdateParty(now)
+    SendRoom(now)
     if scan and state.instance then ScanStop("stopped, you entered an instance.") end
     if scan then ScanStep(now) else UpdateMap(now, dungeon) end
     Send(state)
@@ -552,7 +642,11 @@ strip:SetScript("OnUpdate", function(_, dt)
     elapsed = 0
     Update()
 end)
-strip:SetScript("OnEvent", Layout)
+strip:SetScript("OnEvent", function(_, event, ...)
+    if event == "CHAT_MSG_ADDON" then ReadRoom(...) else Layout() end
+end)
+strip:RegisterEvent("CHAT_MSG_ADDON")
+C_ChatInfo.RegisterAddonMessagePrefix(PREFIX)
 strip:RegisterEvent("PLAYER_ENTERING_WORLD")
 strip:RegisterEvent("DISPLAY_SIZE_CHANGED")
 strip:RegisterEvent("UI_SCALE_CHANGED")
@@ -568,8 +662,10 @@ SlashCmdList.HDRMAPMOD = function(msg)
     elseif msg == "on" then
         strip:Show()
     end
-    Say(("%s, map %s%s, %s. Commands: /hdrmap scan, /hdrmap on, /hdrmap off"):format(
+    local seen = 0
+    for i = 1, 4 do if (party[i].class or 0) > 0 then seen = seen + 1 end end
+    Say(("%s, map %s%s, %s, %d group members on this map. Commands: /hdrmap scan, /hdrmap on, /hdrmap off"):format(
         strip:IsShown() and "on" or "off", tostring(state.map), state.instance and "/" .. state.page or "",
         state.instance and "area '" .. (roomText or "") .. "' " .. (state.hasPos and "known" or "unknown")
-            or (state.hasPos and ("%.1f, %.1f"):format(state.x * 100, state.y * 100) or "no position")))
+            or (state.hasPos and ("%.1f, %.1f"):format(state.x * 100, state.y * 100) or "no position"), seen))
 end

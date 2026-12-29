@@ -38,21 +38,29 @@ GetLocale = function() return "enUS" end
 GetPlayerFacing = function() return 1.5707963 end
 InCombatLockdown = function() return combat end
 C_Map = { GetBestMapForUnit = function() return 1411 end, GetAreaInfo = function(id) return "area" .. id end,
-  GetPlayerMapPosition = function() return { GetXY = function() return 0.4523, 0.6101 end } end }
+  GetPlayerMapPosition = function(_, u)
+    if u == 'party2' then return nil elseif u == 'party3' then return { GetXY = function() return 0, 0 end } end
+    local d = u == 'party1' and 0.1 or 0; return { GetXY = function() return 0.4523 + d, 0.6101 end } end }
+UnitExists = function(u) return u ~= 'party4' end; UnitClass = function() return 'Mage', 'MAGE', 8 end
+GetUnitName = function(u) return u == 'party2' and 'Friend' or 'Other' end; Ambiguate = function(n) return (n:gsub('%-Home', '')) end
+IsInGroup = function(c) return c == nil end; IsInRaid = function() return false end
+local messages = {}
+C_ChatInfo = { RegisterAddonMessagePrefix = function() end, SendAddonMessage = function(_, t, c) messages[#messages + 1] = t .. '/' .. c end }
 SlashCmdList = {}
 local alphas = {}
-local pin = { SetAlpha = function(_, a) alphas[#alphas + 1] = a end }
+local pin = { SetAlpha = function(self, a) alphas[#alphas + 1] = a; self.alpha = a end }
+local released = false
 local box = widget("Frame"); rawset(box, "Child", widget("Frame"))
 WorldMapFrame = { IsShown = function() return open end, GetMapID = function() return 1411 end, ScrollContainer = box,
-  EnumeratePinsByTemplate = function() local d; return function() if not d then d = true; return pin end end end }
+  EnumeratePinsByTemplate = function() local d = released; return function() if not d then d = true; return pin end end end }
 local ns = {}
 for _, f in ipairs({ "Dungeons.lua", "HdRMapMod.lua" }) do assert(loadfile(dir .. "/" .. f))("HdRMapMod", ns) end
 local strip = frames.HdRMapModFrame
--- the 64 blocks are the first textures the strip made: catch them through SetColorTexture order
+-- the 112 blocks are the first textures the strip made: catch them through SetColorTexture order
 local order = {}
 local function dump(tag)
   local out = {}
-  for i = 1, 64 do local c = order[i].color; out[i] = c[1] .. c[2] .. c[3] end
+  for i = 1, 112 do local c = order[i].color; out[i] = c[1] .. c[2] .. c[3] end
   print(tag, table.concat(out))
 end
 do -- find the block textures through the upvalues of the update function
@@ -73,8 +81,16 @@ open = true; run("deadmines-M", 14)
 frames.HdRMapModPlan.scripts.OnMouseWheel(nil, -1); run("floor2", 14); open = false; run("closed", 1)
 -- room by hash: use a real one from the data
 local a = ns.Dungeons[36].areas[1]; local real = ns.Hash
-sub = "Ironclad Cove"; run("subzone", 2)
+sub = "Ironclad Cove"; strip.scripts.OnEvent(strip, "CHAT_MSG_ADDON", "HdRMapMod", "36:2:500:400", "PARTY", "Friend-Home")
+run("subzone+friend", 2); run("friend-expired", 260); print("messages", #messages, messages[1])
 iid = 999; sub = ""; open = true; run("battleground", 28); open = false
-inst = false; run("out", 1); SlashCmdList.HDRMAPMOD("scan"); run("scan", 1000)
-print("alphas", table.concat(alphas, ","))
+inst = false; run("out", 1); SlashCmdList.HDRMAPMOD("scan"); run("scan", 1300)
+-- a fight or a closed map in the middle of a copy must not leave the group hidden
+for _, how in ipairs({ "combat", "close" }) do
+  open = false; run("scan", 2); open = true; run("scan", 6)
+  assert(pin.alpha == 0, how .. ": copy did not start")
+  if how == "combat" then combat = true else open, released = false, true end
+  run("scan", 8); assert(pin.alpha == 1, how .. ": pins left hidden"); combat, released, open = false, false, false
+end
+print("pins always come back: ok")
 SlashCmdList.HDRMAPMOD("")

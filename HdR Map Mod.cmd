@@ -341,12 +341,14 @@ namespace MinimapMonitor2
     // Ce trimite addonul prin linia de pixeli din coltul stanga-sus al jocului.
     public class Link
     {
-        public const int Block = 3, Blocks = 64;
+        public const int Block = 3, Blocks = 112;
         public bool HasPos, InInstance, Capture, HasFacing, ShownInstance;
         public int Map, Page, Shown, ShownPage, Seq;
         public int Scan = -1;         // procente, cat timp se salveaza toate dungeon-urile
         public double X, Y, Facing;   // X, Y: 0..1; Facing: grade, spre stanga fata de nord
         public Rectangle Rect;
+        public int[] Class = new int[4];     // grupul: 0 = nu se vede, altfel ID-ul clasei
+        public double[] PX = new double[4], PY = new double[4];
         int[] w; int pos;
 
         int Get(int n)
@@ -361,18 +363,18 @@ namespace MinimapMonitor2
 
         public static Link Read(Bitmap b)
         {
-            int[] w = new int[12];
-            for (int i = 0; i < 192; i++)
+            int[] w = new int[21];
+            for (int i = 0; i < 336; i++)
             {
                 Color c = b.GetPixel((i / 3) * Block + 1, 1);
                 int v = i % 3 == 0 ? c.R : (i % 3 == 1 ? c.G : c.B);
                 if (v >= 128) w[i / 16] |= 1 << (15 - i % 16);
             }
             int sum = 7;
-            for (int i = 0; i < 11; i++) sum = (sum * 31 + w[i]) & 0xFFFF;
-            if (sum != w[11]) return null;
+            for (int i = 0; i < 20; i++) sum = (sum * 31 + w[i]) & 0xFFFF;
+            if (sum != w[20]) return null;
             Link l = new Link(); l.w = w;
-            if (l.Get(12) != 0xA5C || l.Get(4) != 2) return null;
+            if (l.Get(12) != 0xA5C || l.Get(4) != 3) return null;
             int f = l.Get(8);
             l.HasPos = (f & 1) != 0; l.InInstance = (f & 2) != 0; l.Capture = (f & 4) != 0; l.HasFacing = (f & 8) != 0;
             l.ShownInstance = (f & 32) != 0;
@@ -382,6 +384,7 @@ namespace MinimapMonitor2
             l.Shown = l.Get(16); l.ShownPage = l.Get(5);
             int x = l.Get(13), y = l.Get(13), ww = l.Get(13), hh = l.Get(13);
             l.Rect = new Rectangle(x, y, ww, hh); l.Seq = l.Get(8);
+            for (int i = 0; i < 4; i++) { l.Class[i] = l.Get(4); l.PX[i] = l.Get(16) / 65535.0; l.PY[i] = l.Get(16) / 65535.0; }
             return l;
         }
     }
@@ -412,6 +415,11 @@ namespace MinimapMonitor2
         Bitmap mapImage, mapFit;   // harta salvata si varianta la marimea monitorului
         double zoom = 1, ax, ay, facing;
         bool arrow;
+        readonly double[] mateX = new double[4], mateY = new double[4];
+        readonly bool[] mate = new bool[4];
+        // Culorile claselor din WoW, dupa ID.
+        static readonly int[] ClassRgb = { 0xFFFFFF, 0xC69B6D, 0xF48CBA, 0xAAD372, 0xFFF468, 0xFFFFFF, 0xC41E3A, 0x0070DD,
+            0x3FC7EB, 0x8788EE, 0x00FF98, 0xFF7C0A, 0xA330C9, 0x33937F, 0xFFFFFF, 0xFFFFFF };
         // Fereastra hartii: tot monitorul sau o zona din el (fractii din monitor).
         bool mapFull = true, sizing;
         double winX, winY, winW, winH;
@@ -522,6 +530,7 @@ namespace MinimapMonitor2
             bool now = (DateTime.UtcNow - linkTime).TotalSeconds < 3;
             if (now != linked) { linked = now; Invalidate(); }
             if (link != null && link.HasPos && !link.InInstance) MoveArrow();
+            if (link != null) MoveMates();
         }
 
         void ReadLink()
@@ -538,7 +547,7 @@ namespace MinimapMonitor2
             link = l; linkTime = DateTime.UtcNow;
             if (old == null || old.InInstance != l.InInstance || old.Map != l.Map || old.Page != l.Page) viewPage = 0;
             string key = Link.KeyOf(l.InInstance, l.Map, viewPage > 0 ? viewPage : l.Page);
-            if (l.Map != 0 && key != mapKey) { mapKey = key; arrow = false; LoadMapImage(); }
+            if (l.Map != 0 && key != mapKey) { mapKey = key; arrow = false; Array.Clear(mate, 0, 4); LoadMapImage(); }
             if (old == null || old.Scan != l.Scan || (l.InInstance && (old.HasPos != l.HasPos || old.X != l.X || old.Y != l.Y))) Invalidate();
             if (Dungeon != wasDungeon) { DropFit(); UpdateThumb(); Invalidate(); }
             CopyMap(l);
@@ -616,6 +625,38 @@ namespace MinimapMonitor2
             Invalidate();
         }
 
+        // Grupul: la fel ca sageata, aluneca spre pozitia noua.
+        void MoveMates()
+        {
+            bool changed = false;
+            for (int i = 0; i < 4; i++)
+            {
+                bool on = link.Class[i] != 0;
+                if (on)
+                {
+                    double dx = link.PX[i] - mateX[i], dy = link.PY[i] - mateY[i], far = Math.Abs(dx) + Math.Abs(dy);
+                    if (!mate[i] || far > 0.05) { mateX[i] = link.PX[i]; mateY[i] = link.PY[i]; if (far > 0) changed = true; }
+                    else if (far > 0.00005) { mateX[i] += dx * 0.4; mateY[i] += dy * 0.4; changed = true; }
+                }
+                if (on != mate[i]) { mate[i] = on; changed = true; }
+            }
+            if (changed) Invalidate();
+        }
+
+        void DrawMates(Graphics g, double left, double top, double w, double h, float spread, float r)
+        {
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            for (int i = 0; i < 4; i++)
+            {
+                if (!mate[i]) continue;
+                double turn = Math.PI * (i + 0.5) / 2;
+                float x = (float)(left + mateX[i] * w + spread * Math.Cos(turn)), y = (float)(top + mateY[i] * h - spread * Math.Sin(turn));
+                Color c = Color.FromArgb(255, Color.FromArgb(ClassRgb[link.Class[i] & 15]));
+                using (Brush b = new SolidBrush(c)) g.FillEllipse(b, x - r, y - r, r * 2, r * 2);
+                using (Pen p = new Pen(Color.Black, 2)) g.DrawEllipse(p, x - r, y - r, r * 2, r * 2);
+            }
+        }
+
         Rectangle MapArea()
         {
             if (!Dungeon || !haveRegion) return ClientRectangle;
@@ -681,15 +722,19 @@ namespace MinimapMonitor2
             if (Dungeon)
             {
                 // In dungeon jocul da doar numele camerei: cerc in mijlocul ei, nu pozitie exacta.
-                if (!link.HasPos || (viewPage > 0 && viewPage != link.Page)) return;
+                if (viewPage > 0 && viewPage != link.Page) return;
+                float dot = Math.Max(6f, (float)h / 90f);
+                if (!link.HasPos) { DrawMates(g, left, top, w, h, Math.Max(16f, (float)h / 28f), dot); return; }
                 float cx = (float)(left + link.X * w), cy = (float)(top + link.Y * h), rad = Math.Max(16f, (float)h / 28f);
                 g.SmoothingMode = SmoothingMode.AntiAlias;
                 g.TextRenderingHint = TextRenderingHint.AntiAlias;
                 using (Brush glow = new SolidBrush(Color.FromArgb(90, Theme.Blue))) g.FillEllipse(glow, cx - rad, cy - rad, rad * 2, rad * 2);
                 using (Pen ring = new Pen(Theme.Blue, 3)) g.DrawEllipse(ring, cx - rad, cy - rad, rad * 2, rad * 2);
                 Theme.DrawText(g, "YOU", rad * 0.7f, FontStyle.Bold, Color.White, new RectangleF(cx - rad * 2, cy - rad, rad * 4, rad * 2), StringAlignment.Center);
+                DrawMates(g, left, top, w, h, rad, dot);
                 return;
             }
+            DrawMates(g, left, top, w, h, 0, 9f * Math.Max(0.6f, ClientSize.Height / 1080f));
             if (!arrow) return;
             GraphicsState st = g.Save();
             g.SmoothingMode = SmoothingMode.AntiAlias;
@@ -1027,7 +1072,7 @@ namespace MinimapMonitor2
             // Intr-o fereastra mica textul ar acoperi harta.
             if (help && ClientSize.Width >= 800 && ClientSize.Height >= 450 && mode != Mode.Menu) t += (t.Length > 0 ? "\n\n" : "") + (mode == Mode.Minimap
                 ? "S  -  select minimap\nWheel, + / -  -  zoom\nArrows  -  move\n2  -  Map"
-                : (linked ? "Addon: connected" : "Addon: no signal (needs version 2)") + "\nWheel, + / -  -  zoom\nDrag edges  -  resize\nR / double-click  -  " + (mapFull ? "window" : "full screen")
+                : (linked ? "Addon: connected" : "Addon: no signal (needs version 3)") + "\nWheel, + / -  -  zoom\nDrag edges  -  resize\nR / double-click  -  " + (mapFull ? "window" : "full screen")
                     + (mapFull ? "" : "\nDrag inside  -  move") + (Dungeon ? "\nPageUp / PageDown  -  floor" : "") + "\n1  -  Minimap"
                     + (Dungeon && !haveRegion ? " (pick it once\n      to see it here too)" : ""))
                 + "\nM  -  other monitor\nH  -  hide this text\nEsc  -  menu";
