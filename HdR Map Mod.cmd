@@ -406,6 +406,9 @@ namespace MinimapMonitor2
         Bitmap mapImage, mapFit;   // harta salvata si varianta la marimea monitorului
         double zoom = 1, ax, ay, facing;
         bool arrow;
+        // Fereastra hartii: tot monitorul sau o zona din el (fractii din monitor).
+        bool mapFull = true, sizing;
+        double winX, winY, winW, winH;
         Size lastClient = Size.Empty;
         readonly string cfg = Path.Combine(Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "MinimapMonitor2"), "config.txt");
@@ -423,6 +426,7 @@ namespace MinimapMonitor2
             BackColor = Theme.Back;
             DoubleBuffered = true;
             KeyPreview = true;
+            MinimumSize = new Size(240, 160);
             LoadConfig();
             BuildMenu();
             timer.Interval = 250;
@@ -461,6 +465,7 @@ namespace MinimapMonitor2
             menu.Confirm = false;
             menu.Visible = m == Mode.Menu;
             if (m != Mode.Menu) Focus();
+            if (placed) PlaceOn(PickScreen());
             Tick();
             UpdateThumb();
             Invalidate();
@@ -622,13 +627,13 @@ namespace MinimapMonitor2
                     : (Dungeon ? "Open the map (M) once in this dungeon.\nIt will stay here."
                                : "Open the map (M) once in this zone.\nIt will stay here, with you on it.");
                 g.TextRenderingHint = TextRenderingHint.AntiAlias;
-                Theme.DrawText(g, m, 34, FontStyle.Bold, Theme.Orange, area, StringAlignment.Center);
+                Theme.DrawText(g, m, Math.Max(13f, Math.Min(34f, area.Width / 24f)), FontStyle.Bold, Theme.Orange, area, StringAlignment.Center);
                 return;
             }
             Rectangle fit = FitIn(area, mapImage.Size);
             double z = Dungeon ? 1 : zoom, w = fit.Width * z, h = fit.Height * z;
             double left = Origin(area.X, area.Width, w, ax), top = Origin(area.Y, area.Height, h, ay);
-            if (z == 1)
+            if (z == 1 && !sizing)
             {
                 if (mapFit == null || mapFit.Size != fit.Size)
                 {
@@ -655,7 +660,7 @@ namespace MinimapMonitor2
             GraphicsState st = g.Save();
             g.SmoothingMode = SmoothingMode.AntiAlias;
             g.TranslateTransform((float)(left + ax * w), (float)(top + ay * h));
-            float u = Math.Max(1f, ClientSize.Height / 1080f);
+            float u = Math.Max(0.6f, ClientSize.Height / 1080f);
             g.ScaleTransform(u, u);
             using (Brush glow = new SolidBrush(Color.FromArgb(70, Theme.Blue))) g.FillEllipse(glow, -26, -26, 52, 52);
             using (Pen ring = new Pen(Theme.Blue, 2)) g.DrawEllipse(ring, -26, -26, 52, 52);
@@ -717,10 +722,119 @@ namespace MinimapMonitor2
         void PlaceOn(int i)
         {
             placed = true;
-            Bounds = Screen.AllScreens[i].Bounds;
+            Rectangle full = Screen.AllScreens[i].Bounds;
+            Bounds = mode == Mode.Map && !mapFull ? WindowOn(full) : full;
             if (select != null) select.Bounds = Bounds;
             UpdateThumb();
             Invalidate();
+        }
+
+        Rectangle WindowOn(Rectangle full)
+        {
+            int w = Math.Max(MinimumSize.Width, Math.Min(full.Width, (int)Math.Round(winW * full.Width)));
+            int h = Math.Max(MinimumSize.Height, Math.Min(full.Height, (int)Math.Round(winH * full.Height)));
+            int x = full.X + (int)Math.Round(winX * full.Width), y = full.Y + (int)Math.Round(winY * full.Height);
+            x = Math.Max(full.Left, Math.Min(x, full.Right - w));
+            y = Math.Max(full.Top, Math.Min(y, full.Bottom - h));
+            return new Rectangle(x, y, w, h);
+        }
+
+        // Dupa mutare sau redimensionare cu mouse-ul: tine minte monitorul si zona.
+        void RememberWindow()
+        {
+            Screen on = Screen.FromRectangle(Bounds);
+            Screen[] all = Screen.AllScreens;
+            for (int i = 0; i < all.Length; i++) if (all[i].DeviceName == on.DeviceName) screenIndex = i;
+            Rectangle f = on.Bounds;
+            if (Bounds == f) mapFull = true;
+            else
+            {
+                mapFull = false;
+                winX = (double)(Left - f.Left) / f.Width; winY = (double)(Top - f.Top) / f.Height;
+                winW = (double)Width / f.Width; winH = (double)Height / f.Height;
+            }
+            SaveConfig();
+        }
+
+        void ToggleFull()
+        {
+            if (mode != Mode.Map) return;
+            mapFull = !mapFull;
+            if (!mapFull && (winW <= 0 || winH <= 0))
+            {
+                // Prima data: 60% din inaltimea monitorului, cu proportiile hartii.
+                Rectangle f = Screen.AllScreens[PickScreen()].Bounds;
+                double aspect = mapImage != null ? (double)mapImage.Width / mapImage.Height : 1.5;
+                winH = 0.6; winW = Math.Min(0.9, winH * f.Height * aspect / f.Width);
+                winX = (1 - winW) / 2; winY = (1 - winH) / 2;
+            }
+            PlaceOn(PickScreen());
+            SaveConfig();
+        }
+
+        // Fereastra nu are chenar, asa ca marginile si mutarea sunt tratate aici, doar pentru harta.
+        protected override void WndProc(ref Message m)
+        {
+            if (mode == Mode.Map)
+            {
+                if (m.Msg == 0x84) // WM_NCHITTEST
+                {
+                    long v = m.LParam.ToInt64();
+                    Point p = PointToClient(new Point((short)(v & 0xFFFF), (short)((v >> 16) & 0xFFFF)));
+                    const int edge = 12;
+                    bool l = p.X < edge, r = p.X >= ClientSize.Width - edge;
+                    bool t = p.Y < edge, b = p.Y >= ClientSize.Height - edge;
+                    int hit = mapFull ? 1 : 2;   // interior: fix pe tot monitorul, mutabil ca fereastra
+                    if (t) hit = l ? 13 : (r ? 14 : 12);
+                    else if (b) hit = l ? 16 : (r ? 17 : 15);
+                    else if (l) hit = 10;
+                    else if (r) hit = 11;
+                    m.Result = new IntPtr(hit);
+                    return;
+                }
+                if (m.Msg == 0xA3) { ToggleFull(); return; } // dublu click pe fereastra mutabila
+                if (m.Msg == 0x231) sizing = true;
+                if (m.Msg == 0x214) { KeepAspect(ref m); return; }
+            }
+            base.WndProc(ref m);
+            if (m.Msg == 0x232 && sizing)
+            {
+                sizing = false;
+                if (mode == Mode.Map) RememberWindow();
+                UpdateThumb();
+                Invalidate();
+            }
+        }
+
+        // La redimensionare pastreaza proportiile hartii, ca sa nu apara benzi goale.
+        void KeepAspect(ref Message m)
+        {
+            m.Result = new IntPtr(1);
+            if (Dungeon || mapImage == null || zoom != 1) return;
+            RECT q = (RECT)Marshal.PtrToStructure(m.LParam, typeof(RECT));
+            double aspect = (double)mapImage.Width / mapImage.Height;
+            int grip = m.WParam.ToInt32();   // 3 sus, 6 jos, 4-5 colturi sus; restul: laterale si colturi jos
+            if (grip == 3 || grip == 6) q.Right = q.Left + (int)Math.Round((q.Bottom - q.Top) * aspect);
+            else
+            {
+                int h = (int)Math.Round((q.Right - q.Left) / aspect);
+                if (grip == 4 || grip == 5) q.Top = q.Bottom - h; else q.Bottom = q.Top + h;
+            }
+            Marshal.StructureToPtr(q, m.LParam, false);
+        }
+
+        protected override void OnResize(EventArgs e)
+        {
+            base.OnResize(e);
+            if (mode != Mode.Map) return;
+            UpdateThumb();
+            Invalidate();
+        }
+
+        protected override void OnMouseDoubleClick(MouseEventArgs e)
+        {
+            base.OnMouseDoubleClick(e);
+            if (e.Button == MouseButtons.Left) ToggleFull();
         }
 
         Size GameSize()
@@ -853,6 +967,7 @@ namespace MinimapMonitor2
             switch (k)
             {
                 case Keys.S: StartSelect(); return true;
+                case Keys.R: ToggleFull(); return true;
                 case Keys.H: help = !help; SaveConfig(); Invalidate(); return true;
                 case Keys.Left: Nudge(-1, 0, 0); return true;
                 case Keys.Right: Nudge(1, 0, 0); return true;
@@ -868,10 +983,16 @@ namespace MinimapMonitor2
         {
             if (mode == Mode.Map && src != IntPtr.Zero) DrawMap(e.Graphics);
             e.Graphics.ResetTransform();
+            if (mode == Mode.Map && !mapFull)
+            {
+                using (Pen rim = new Pen(Theme.Orange, 2)) e.Graphics.DrawRectangle(rim, 1, 1, ClientSize.Width - 2, ClientSize.Height - 2);
+            }
             string t = status;
-            if (help && mode != Mode.Menu) t += (t.Length > 0 ? "\n\n" : "") + (mode == Mode.Minimap
+            // Intr-o fereastra mica textul ar acoperi harta.
+            if (help && ClientSize.Width >= 800 && ClientSize.Height >= 450 && mode != Mode.Menu) t += (t.Length > 0 ? "\n\n" : "") + (mode == Mode.Minimap
                 ? "S  -  select minimap\nWheel, + / -  -  zoom\nArrows  -  move\n2  -  Map"
-                : (linked ? "Addon: connected" : "Addon: no signal") + "\nWheel, + / -  -  zoom\n1  -  Minimap"
+                : (linked ? "Addon: connected" : "Addon: no signal") + "\nWheel, + / -  -  zoom\nDrag edges  -  resize\nR / double-click  -  " + (mapFull ? "window" : "full screen")
+                    + (mapFull ? "" : "\nDrag inside  -  move") + "\n1  -  Minimap"
                     + (Dungeon && !haveRegion ? " (pick it once\n      to see it here too)" : ""))
                 + "\nM  -  other monitor\nH  -  hide this text\nEsc  -  menu";
             if (t.Length == 0 || mode == Mode.Menu) return;
@@ -916,6 +1037,12 @@ namespace MinimapMonitor2
                 fromRight = r; fromTop = t; side = s; screenIndex = scr; help = hp;
                 haveRegion = side > 0;
                 if (a.Length > 5) zoom = Math.Max(1, Math.Min(8, double.Parse(a[5], inv)));
+                if (a.Length > 10)
+                {
+                    winX = double.Parse(a[7], inv); winY = double.Parse(a[8], inv);
+                    winW = double.Parse(a[9], inv); winH = double.Parse(a[10], inv);
+                    mapFull = a[6] == "1" || winW <= 0 || winH <= 0;
+                }
             }
             catch (Exception) { haveRegion = false; }
         }
@@ -928,7 +1055,8 @@ namespace MinimapMonitor2
                 CultureInfo inv = CultureInfo.InvariantCulture;
                 File.WriteAllText(cfg, string.Join(";", new string[] {
                     fromRight.ToString("R", inv), fromTop.ToString("R", inv), side.ToString("R", inv),
-                    screenIndex.ToString(inv), help ? "1" : "0", zoom.ToString("R", inv) }));
+                    screenIndex.ToString(inv), help ? "1" : "0", zoom.ToString("R", inv),
+                    mapFull ? "1" : "0", winX.ToString("R", inv), winY.ToString("R", inv), winW.ToString("R", inv), winH.ToString("R", inv) }));
             }
             catch (IOException) { }
             catch (UnauthorizedAccessException) { }

@@ -29,9 +29,12 @@ Minimapul și harta din World of Warcraft: Forever, live pe al doilea monitor.
 | `S` | Alege din nou minimapul |
 | Rotița, `+`, `-` | Zoom |
 | Săgeți | Mută zona minimapului |
+| `R` sau dublu click | Harta: fereastră / tot monitorul |
 | `M` | Alt monitor |
 | `H` | Ascunde textul |
 | `Esc` | Meniu, apoi închidere |
+
+Harta se redimensionează trăgând de margini sau colțuri. Când e fereastră, o muți trăgând de interior. Mărimea și locul se salvează.
 
 În joc: `/hdrmap`, `/hdrmap on`, `/hdrmap off`.
 
