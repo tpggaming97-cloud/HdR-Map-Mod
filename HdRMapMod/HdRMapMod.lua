@@ -9,7 +9,7 @@
 local _, ns = ...
 local BLOCK, BLOCKS = 3, 130   -- 2 blocks that show "off" and "on", then 128 blocks of 3 bits
 local LEVEL, HEIGHT = 0.11, 2     -- how bright "on" is, and how many pixels tall the strip is
-local INTERVAL = 0.1          -- 10 updates per second
+local INTERVAL = 0.03         -- about 30 updates per second, so the dot follows without a visible delay
 local W, H = 1002, 668        -- canvas of a floor plan
 
 -- Values the game marks as secret are treated as missing.
@@ -24,7 +24,7 @@ local function Clamp(v, max)
     return v
 end
 
--- Everything below runs 10 times a second. Touching a frame that did not change makes the game lay it out again, and the
+-- Everything below runs many times a second. Touching a frame that did not change makes the game lay it out again, and the
 -- map and the mouse cursor flicker: so frames are changed only when something really is different.
 local function SetVisible(region, visible)
     visible = visible and true or false
@@ -471,15 +471,28 @@ local function HookMap()
 end
 
 -- The dot DungeonJournal puts on its map, 0..1 on the picture.
+local dotFrame, dotSearched = nil, 0
+local function DotAt(child)
+    if not child:IsShown() then return end
+    local _, anchor, _, x, y = child:GetPoint(1)
+    x, y = Plain(x), Plain(y)
+    if anchor ~= view.holder or not (x and y) then return end
+    x, y = x / view.w, -y / view.h
+    if x >= 0 and x <= 1 and y >= 0 and y <= 1 then return x, y end
+end
+
 local function JournalDot()
+    if dotFrame then
+        local x, y = DotAt(dotFrame)
+        if x then return x, y end
+    end
+    -- Looking through all pins of the map is slow: not on every update.
+    if GetTime() - dotSearched < 0.2 then return end
+    dotSearched = GetTime()
     for _, child in ipairs({ view.holder:GetChildren() }) do
-        if child.edge and child.fill and child:IsShown() then
-            local _, anchor, _, x, y = child:GetPoint(1)
-            x, y = Plain(x), Plain(y)
-            if anchor == view.holder and x and y then
-                x, y = x / view.w, -y / view.h
-                if x >= 0 and x <= 1 and y >= 0 and y <= 1 then return x, y end
-            end
+        if child.edge and child.fill then
+            local x, y = DotAt(child)
+            if x then dotFrame = child; return x, y end
         end
     end
 end

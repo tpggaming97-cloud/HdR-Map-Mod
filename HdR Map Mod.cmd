@@ -416,7 +416,7 @@ namespace MinimapMonitor2
         readonly Timer live = new Timer();
         Link link;                 // ultimul semnal bun de la addon
         DateTime linkTime = DateTime.MinValue;
-        bool linked, evenTick;
+        bool linked;
         int copiedSeq = -1, pendingSeq = -1;
         Bitmap pending; DateTime pendingTime; string pendingKey;
         string mapKey = "";
@@ -459,7 +459,7 @@ namespace MinimapMonitor2
             BuildMenu();
             timer.Interval = 250;
             timer.Tick += delegate { Tick(); };
-            live.Interval = 50;
+            live.Interval = 30;
             live.Tick += delegate { LiveTick(); };
         }
 
@@ -545,8 +545,7 @@ namespace MinimapMonitor2
         void LiveTick()
         {
             if (mode != Mode.Map || src == IntPtr.Zero || Native.IsIconic(src)) return;
-            evenTick = !evenTick;
-            if (evenTick) ReadLink();
+            ReadLink();
             bool now = (DateTime.UtcNow - linkTime).TotalSeconds < 3;
             if (now != linked) { linked = now; UpdateThumb(); Invalidate(); }
             if (link != null && link.HasPos && !Dungeon) MoveArrow();
@@ -636,14 +635,16 @@ namespace MinimapMonitor2
             SetMapImage(b);
         }
 
-        // Sageata aluneca spre pozitia noua, ca sa nu sara de 10 ori pe secunda.
+        // Sageata aluneca spre pozitia noua, ca sa nu sara.
         void MoveArrow()
         {
             double dx = link.X - ax, dy = link.Y - ay;
             double turn = ((link.Facing - facing) % 360 + 540) % 360 - 180;
             if (!arrow || Math.Abs(dx) + Math.Abs(dy) > 0.05) { ax = link.X; ay = link.Y; facing = link.Facing; arrow = true; Invalidate(); return; }
             if (Math.Abs(dx) + Math.Abs(dy) < 0.00005 && Math.Abs(turn) < 0.5) return;
-            ax += dx * 0.4; ay += dy * 0.4; facing += turn * 0.5;
+            // DungeonJournal isi netezeste singur punctul; in rest o netezire scurta.
+            double k = Journal ? 1 : 0.5;
+            ax += dx * k; ay += dy * k; facing += turn * 0.5;
             Invalidate();
         }
 
@@ -658,7 +659,7 @@ namespace MinimapMonitor2
                 {
                     double dx = link.PX[i] - mateX[i], dy = link.PY[i] - mateY[i], far = Math.Abs(dx) + Math.Abs(dy);
                     if (!mate[i] || far > 0.05) { mateX[i] = link.PX[i]; mateY[i] = link.PY[i]; if (far > 0) changed = true; }
-                    else if (far > 0.00005) { mateX[i] += dx * 0.4; mateY[i] += dy * 0.4; changed = true; }
+                    else if (far > 0.00005) { mateX[i] += dx * 0.3; mateY[i] += dy * 0.3; changed = true; }
                 }
                 if (on != mate[i]) { mate[i] = on; changed = true; }
             }
