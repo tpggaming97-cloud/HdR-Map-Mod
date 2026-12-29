@@ -1,71 +1,105 @@
 # HdR Map Mod
 
-Minimapul și harta din World of Warcraft: Forever, live pe al doilea monitor.
+Harta de dungeon din World of Warcraft: Forever, cu bossii și poziția ta live, pe al doilea monitor. Apare singură când intri într-un dungeon și se ascunde când ieși.
 
-- **Minimap:** minimapul din joc, mărit pe monitorul 2.
-- **Map:** harta cu poziția ta live, chiar și cu harta închisă în joc. În open world trebuie pornită cu `/hdrmap world`; altfel addonul doarme în afara dungeonurilor. În dungeons arată planul cu bossii și camera în care ești, cu minimapul live lângă el.
+Are două părți, și îți trebuie amândouă:
 
-## Ce conține
-
-| Fișier | Rol |
+| Fișier | Ce face |
 | --- | --- |
-| `HdR Map Mod.cmd` | Programul pentru Windows (PowerShell + C#, tot codul e în fișier) |
-| `HdRMapMod/` | Addonul pentru WoW Forever (Interface 16001), cu planurile a 37 de instanțe |
+| `HdRMapMod/` | Addonul din joc (Interface 16001). Doarme până intri într-un dungeon. |
+| `HdR Map Mod.cmd` | Programul pentru Windows, care arată harta pe monitorul 2. Tot codul e în fișier. |
 
 ## Instalare
 
-1. Copiază folderul `HdRMapMod` în `World of Warcraft\_forever_\Interface\AddOns`.
-2. Repornește jocul și bifează addonul la AddOns.
-3. Pune jocul pe Windowed sau Windowed (Fullscreen).
-4. Pornește `HdR Map Mod.cmd`.
-5. Minimap: click pe centrul minimapului și trage până la margine, o singură dată.
-6. Map: deschide harta (M) o dată în fiecare zonă, fără zoom.
-7. Dungeons: cu programul pe Map, scrie o singură dată `/hdrmap scan` într-un oraș. Durează cam un minut și jumătate și salvează toate planurile.
+1. Descarcă proiectul: **Code → Download ZIP**, apoi click dreapta pe arhivă → **Extract All**.
+2. Copiază folderul `HdRMapMod` în `World of Warcraft\_forever_\Interface\AddOns`.
+3. Opțional, dar recomandat: instalează și [DungeonJournal](https://www.curseforge.com/wow/addons/dungeonjournal). Fără el nu ai poziția live în dungeon, doar planul și, unde se poate, camera în care ești.
+4. Pornește jocul și verifică la **AddOns** că `HdR Map Mod` e bifat.
+5. În opțiunile jocului, pune afișarea pe **Windowed** sau **Windowed (Fullscreen)**.
+6. Deschide `HdR Map Mod.cmd` și apasă **AUTO IN DUNGEONS**. Programul se ascunde lângă ceas.
 
-## Taste
+Verificare: scrie `/hdrmap` în afara unui dungeon. Trebuie să răspundă `sleeping until you enter a dungeon`.
+
+## Cum îl folosești
+
+1. După ce pornești PC-ul, deschide o dată `HdR Map Mod.cmd`. Addonul nu poate porni programe.
+2. Intră într-un dungeon. Harta apare singură pe monitorul 2.
+3. Prima dată în fiecare dungeon și pe fiecare etaj, deschide harta (`M`) o secundă, fără zoom, apoi închide-o. Poza rămâne salvată.
+4. Când ieși, programul se ascunde singur.
+
+Punctul portocaliu ești tu. Dacă devine semitransparent, poziția e veche și se recalculează.
+
+## Mesaje în chat
+
+| Când | Mesajul |
+| --- | --- |
+| Intri într-un dungeon | `HdR Map Mod: Ragefire Chasm - live map is up on monitor 2. Good luck!` |
+| Ieși din dungeon | `HdR Map Mod: Ragefire Chasm - you left, monitor 2 goes to sleep until the next dungeon.` |
+| Ieși, cu `/hdrmap world` pornit | `HdR Map Mod: Ragefire Chasm - you left, monitor 2 is back to the zone map.` |
+
+Numele dungeonului se schimbă după locul în care ești. Mesajul vine din addon, care nu știe dacă programul e deschis: dacă îl vezi, dar monitorul 2 e gol, pornește `HdR Map Mod.cmd`.
+
+## Comenzi în joc
+
+| Comandă | Ce face |
+| --- | --- |
+| `/hdrmap` | Arată starea addonului și lista comenzilor |
+| `/hdrmap world` | Pornește sau oprește harta live și în open world |
+| `/hdrmap small` | Arată sau ascunde harta mică a lui DungeonJournal |
+| `/hdrmap scan` | Salvează toate planurile de rezervă, pentru când nu ai DungeonJournal. Cam un minut și jumătate, într-un oraș, cu programul deschis pe **Map** |
+| `/hdrmap off` / `/hdrmap on` | Oprește sau pornește addonul |
+
+## Programul
+
+Pagina inițială are **MINIMAP** (minimapul din joc, mărit), **MAP** (harta live), **AUTO IN DUNGEONS** și **CLOSE**. Când e ascuns, îl deschizi cu dublu click pe iconița de lângă ceas; cu click dreapta poți opri modul automat sau închide programul.
+
+La primul **MINIMAP** dai click pe centrul minimapului și tragi până la marginea lui.
 
 | Tastă | Acțiune |
 | --- | --- |
 | `1` / `2` | Minimap / Map |
-| `S` | Alege din nou minimapul |
+| `A` | În meniu: modul automat pornit / oprit |
 | Rotița, `+`, `-` | Zoom |
-| Săgeți | Mută zona minimapului |
 | `R` sau dublu click | Harta: fereastră / tot monitorul |
-| `PageUp` / `PageDown` | Alt etaj, în dungeon |
+| `PageUp` / `PageDown` | Alt etaj, pe planurile de rezervă |
+| `S` | Alege din nou minimapul |
+| Săgeți | Mută zona minimapului |
 | `M` | Alt monitor |
 | `H` | Ascunde textul |
-| `A` | În meniu: pornește sau oprește modul automat |
 | `Esc` | Meniu, apoi închidere |
 
 Harta se redimensionează trăgând de margini sau colțuri. Când e fereastră, o muți trăgând de interior. Mărimea și locul se salvează.
 
-În joc: `M` în dungeon arată planul cu bossii (rotița schimbă etajul). Comenzi: `/hdrmap`, `/hdrmap scan`, `/hdrmap world`, `/hdrmap small`, `/hdrmap on`, `/hdrmap off`.
+## Dacă nu merge
 
-## Modul automat
-
-Cu **AUTO IN DUNGEONS** pornit, programul stă ascuns lângă ceas, apare singur pe harta live când intri într-un dungeon, raid sau battleground și se ascunde la ieșire. Dublu click pe iconiță (sau pornirea lui încă o dată) îl deschide. Programul trebuie pornit o dată; addonul nu poate porni programe.
+| Problema | Ce încerci |
+| --- | --- |
+| `/hdrmap` nu răspunde | Addonul nu e bifat la AddOns. Bifează-l și dă `/reload`. |
+| Monitorul 2 rămâne gol în dungeon | Deschide `HdR Map Mod.cmd` și verifică să fie **AUTO IN DUNGEONS: ON**. Jocul nu trebuie să fie minimizat. |
+| Harta apare, dar nu se actualizează | După un update, închide programul, deschide-l din nou și dă `/reload` în joc. |
+| Nu apare punctul | Vezi dacă DungeonJournal îl arată pe `M` și dacă „Disable Live Position” e nebifat. |
+| Harta e neclară | Deschide `M` cât mai mare, fără zoom, ține-l o secundă și închide-l. |
 
 ## Cum funcționează
 
-Minimapul e oglindit cu funcția de ferestre din Windows (DWM). Pentru hartă, addonul desenează în colțul din stânga-sus o linie mică de pixeli cu poziția dată oficial de joc, iar programul o citește de pe ecran. Hărțile salvate stau în `%APPDATA%\MinimapMonitor2\maps`.
+Addonul desenează în colțul din stânga-sus al jocului o linie foarte subțire, aproape neagră, cu poziția și starea hărții. Programul o citește de pe ecran, copiază poza hărții când deschizi `M` și desenează punctul peste ea. Minimapul e oglindit cu funcția de ferestre din Windows (DWM). Hărțile salvate stau în `%APPDATA%\MinimapMonitor2\maps`.
 
 Programul nu folosește internetul, nu citește memoria jocului și nu trimite taste sau clickuri.
 
+Poziția live din dungeon e calculată de DungeonJournal, nu de acest proiect; aici doar se citește unde e punctul lui pe hartă. Niciun cod sau date din DungeonJournal nu sunt incluse. El are nevoie de o hartă deschisă ca să calculeze, așa că addonul îi ține harta mică pornită, dar invizibilă.
+
 ## De știut
 
-- În instanțe jocul nu dă poziția addonurilor. Cercul YOU arată mijlocul camerei în care ești, după numele ei, nu poziția exactă. Unele camere sau dungeons nu au nume cunoscut.
-- Grupul apare ca puncte în culoarea clasei. În open world pozițiile vin de la joc, doar pentru cei de pe aceeași hartă. În dungeon apar doar cei care au și ei addonul, după camera în care sunt.
-- Pozițiile bossilor sunt aproximative. Scholomance are planul, dar fără bossi. The Underbelly (Dalaran) are bossii, dar fără imagine.
+- În dungeonuri jocul nu dă addonurilor poziția. DungeonJournal o ocolește prin calcul, deci poate întârzia, îngheța 1-2 secunde în luptă sau înceta să meargă după un update al jocului.
+- Raidurile și battlegroundurile contează ca dungeon.
+- Fără DungeonJournal vezi planurile incluse (37 de instanțe). Cercul **YOU** arată atunci mijlocul camerei, nu poziția exactă, iar unele dungeonuri nu au camere cunoscute.
+- Grupul apare ca puncte în culoarea clasei în open world și pe planurile de rezervă, unde îi vezi doar pe cei care au și ei addonul. Pe harta DungeonJournal nu e desenat.
+- Pe planurile de rezervă pozițiile bossilor sunt aproximative. Scholomance are planul, dar fără bossi. The Underbelly (Dalaran) are bossii, dar fără imagine.
+- Windows sau antivirusul te pot avertiza la prima pornire, pentru că programul e un script nesemnat.
 - Proiectul nu e afiliat cu Blizzard și nu e aprobat de Blizzard. Îl folosești pe riscul tău.
-
-## Cu DungeonJournal
-
-Dacă ai și addonul [DungeonJournal](https://www.curseforge.com/wow/addons/dungeonjournal), harta lui rămâne pe M. Deschide M o dată pe fiecare etaj: programul păstrează poza clară a hărții și desenează peste ea punctul live al lui DungeonJournal, și cu M închis. Rotița face zoom.
-
-DungeonJournal calculează poziția doar cât timp are o hartă deschisă, așa că addonul îi ține harta mică pornită, dar invizibilă. `/hdrmap small` o arată sau o ascunde. Niciun cod sau date din DungeonJournal nu sunt incluse aici.
 
 ## Surse
 
-Pozițiile bossilor, etajele și camerele vin din [DungeonPlanner](https://github.com/xdk78/DungeonPlanner) și sursele lui (licență MIT, vezi `HdRMapMod/LICENSES.txt`). Imaginile dungeonurilor sunt ale Blizzard și le desenează jocul din fișierele lui; niciuna nu e inclusă aici.
+Bossii, etajele și camerele din planurile de rezervă vin din [DungeonPlanner](https://github.com/xdk78/DungeonPlanner) și sursele lui (licență MIT, vezi `HdRMapMod/LICENSES.txt`). Imaginile dungeonurilor sunt ale Blizzard și le desenează jocul din fișierele lui; niciuna nu e inclusă aici.
 
 `tools/build_dungeons.py` regenerează `Dungeons.lua`, iar `python3 tests/run.py` testează addonul într-un joc simulat (are nevoie de `texlua`).
