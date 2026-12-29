@@ -784,9 +784,32 @@ local function UpdateMap(now, dungeon)
     CopyStep(now)
 end
 
+-- Outside dungeons the addon sleeps: no strip, no updates. /hdrmap world keeps it awake there too (live zone maps).
+local enabled, outsideSince = true, nil
+local function StaysAwake() return HdRMapModDB and HdRMapModDB.world or false end
+
+local function Wake()
+    outsideSince = nil
+    if enabled then strip:Show() end
+end
+
+local function Sleep()
+    CopyStop()
+    state.capture = false
+    cover:Hide()
+    strip:Hide()
+end
+
 local function Update()
     local now = GetTime()
     state.instance = IsInInstance() and true or false
+    if state.instance or scan or StaysAwake() then
+        outsideSince = nil
+    else
+        -- Three more seconds, so the window hears that we left and hides.
+        outsideSince = outsideSince or now
+        if now - outsideSince > 3 then Sleep(); return end
+    end
     state.hasPos, state.facing = false, nil
     local dungeon
     if state.instance then
@@ -834,7 +857,7 @@ strip:SetScript("OnUpdate", function(_, dt)
 end)
 strip:SetScript("OnEvent", function(_, event, ...)
     if event == "CHAT_MSG_ADDON" then ReadRoom(...); return end
-    if event == "PLAYER_ENTERING_WORLD" then HookJournal(); WantSmallMap() end
+    if event == "PLAYER_ENTERING_WORLD" then HookJournal(); WantSmallMap(); Wake() end
     Layout()
 end)
 strip:RegisterEvent("CHAT_MSG_ADDON")
@@ -847,7 +870,14 @@ Layout()
 SLASH_HDRMAPMOD1 = "/hdrmap"
 SlashCmdList.HDRMAPMOD = function(msg)
     msg = (msg or ""):lower():match("^%s*(.-)%s*$")
-    if msg == "scan" then ScanStart(); return end
+    if msg == "scan" then ScanStart(); Wake(); return end
+    if msg == "world" then
+        HdRMapModDB = HdRMapModDB or {}
+        HdRMapModDB.world = not HdRMapModDB.world
+        Wake()
+        Say(HdRMapModDB.world and "awake everywhere, with live zone maps." or "sleeps outside dungeons.")
+        return
+    end
     if msg == "small" then
         smallMode = smallMode == "hidden" and "shown" or "hidden"
         Say(smallMode == "hidden" and "DungeonJournal's small map is hidden in the game."
@@ -856,9 +886,11 @@ SlashCmdList.HDRMAPMOD = function(msg)
     end
     if msg == "off" then
         scan, state.scan = nil, nil
-        CopyStop(); cover:Hide(); strip:Hide()
+        enabled = false
+        Sleep()
     elseif msg == "on" then
-        strip:Show()
+        enabled = true
+        Wake()
     end
     local seen = 0
     for i = 1, 4 do if (party[i].class or 0) > 0 then seen = seen + 1 end end
@@ -868,8 +900,8 @@ SlashCmdList.HDRMAPMOD = function(msg)
             or Journal() and "DungeonJournal found, but it has not shown a map here yet. Open and close the map (M) once."
             or "DungeonJournal not found: showing the plan and your room.")
     end
-    Say(("%s, map %s%s, %s, %d group members on this map. Commands: /hdrmap scan, /hdrmap small, /hdrmap on, /hdrmap off"):format(
-        strip:IsShown() and "on" or "off", tostring(state.map), state.instance and "/" .. state.page or "",
+    Say(("%s, map %s%s, %s, %d group members on this map. Commands: /hdrmap scan, /hdrmap small, /hdrmap world, /hdrmap on, /hdrmap off"):format(
+        strip:IsShown() and "on" or enabled and "sleeping until you enter a dungeon" or "off", tostring(state.map), state.instance and "/" .. state.page or "",
         state.instance and "area '" .. (roomText or "") .. "' " .. (state.hasPos and "known" or "unknown")
             or (state.hasPos and ("%.1f, %.1f"):format(state.x * 100, state.y * 100) or "no position"), seen))
 end

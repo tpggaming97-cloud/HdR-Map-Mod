@@ -57,6 +57,7 @@ local box = widget("Frame"); rawset(box, "Child", widget("Frame"))
 local onHide = {}
 WorldMapFrame = { HookScript = function(_, _, f) onHide[#onHide + 1] = f end, IsShown = function() return open end, GetMapID = function() return 1411 end, ScrollContainer = box,
   EnumeratePinsByTemplate = function() local d = released; return function() if not d then d = true; return pin end end end }
+HdRMapModDB = { world = true }
 local ns = {}
 for _, f in ipairs({ "Dungeons.lua", "HdRMapMod.lua" }) do assert(loadfile(dir .. "/" .. f))("HdRMapMod", ns) end
 local strip = frames.HdRMapModFrame
@@ -142,4 +143,14 @@ attached, shown[small] = false, false; open = true; run("journal-world", 20); as
 open = false; run("journal-off", 2)
 iid = 43; open = true; run("journal-unknown", 20); assert(shown[plan], "no fallback plan"); open = false; run("journal-off", 1)
 print("DungeonJournal keeps its map: ok")
+-- outside dungeons it sleeps, inside it is awake
+HdRMapModDB = nil; open = false; inst = true; strip.scripts.OnEvent(strip, "PLAYER_ENTERING_WORLD"); run("awake", 50)
+assert(shown[strip], "asleep in a dungeon")
+inst = false; strip.scripts.OnEvent(strip, "PLAYER_ENTERING_WORLD"); run("leaving", 20); assert(shown[strip], "slept before the window heard it")
+run("leaving", 15); assert(not shown[strip], "awake outside")
+SlashCmdList.HDRMAPMOD("scan"); assert(shown[strip], "scan does not wake it"); run("scan2", 50); assert(shown[strip], "slept during a scan"); SlashCmdList.HDRMAPMOD("scan")
+run("leaving", 40); assert(not shown[strip], "awake after a scan")
+SlashCmdList.HDRMAPMOD("world"); run("world", 60); assert(shown[strip], "world mode sleeps"); SlashCmdList.HDRMAPMOD("world"); run("leaving", 40)
+SlashCmdList.HDRMAPMOD("off"); inst = true; strip.scripts.OnEvent(strip, "PLAYER_ENTERING_WORLD"); assert(not shown[strip], "off does not stay off")
+SlashCmdList.HDRMAPMOD("on"); assert(shown[strip], "on does not wake it"); print("sleeps outside dungeons: ok")
 SlashCmdList.HDRMAPMOD("")

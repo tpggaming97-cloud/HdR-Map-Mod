@@ -475,6 +475,7 @@ namespace MinimapMonitor2
         readonly ToolStripMenuItem autoItem = new ToolStripMenuItem("Auto in dungeons");
         bool auto, inDungeon, allowShow = true, quiet, begun;
         int autoCount, peekWait;
+        DateTime heard = DateTime.MinValue;
         IntPtr iconHandle = IntPtr.Zero;
 
         public MirrorForm(System.Threading.EventWaitHandle wakeUp)
@@ -593,7 +594,15 @@ namespace MinimapMonitor2
         // Doua citiri la fel, ca o citire ratata sa nu inchida harta.
         void AutoStep(Link l)
         {
-            if (!auto || l == null || l.Scan >= 0) return;
+            if (!auto) return;
+            if (l != null) heard = DateTime.UtcNow;
+            else if (inDungeon && (DateTime.UtcNow - heard).TotalSeconds > 15)
+            {
+                // Addonul doarme afara: fara semnal mult timp inseamna ca am iesit.
+                inDungeon = false;
+                HideAway();
+            }
+            if (l == null || l.Scan >= 0) return;
             if (l.InInstance == inDungeon) { autoCount = 0; return; }
             if (++autoCount < 2) return;
             autoCount = 0;
@@ -872,7 +881,7 @@ namespace MinimapMonitor2
             if (mapImage == null || scanning)
             {
                 string m = scanning ? "Saving dungeon maps: " + link.Scan + "%\nDo not cover the game window."
-                    : !linked ? "Waiting for the HdR Map Mod addon..."
+                    : !linked ? "The addon sleeps outside dungeons.\n/hdrmap world turns on live zone maps."
                     : Journal ? "Open the map (M) once here.\nIt will stay on this monitor, with you on it."
                     : (Dungeon ? "This dungeon map is not saved yet.\nOpen the map (M) here,\nor type /hdrmap scan once in a city."
                                : "Open the map (M) once in this zone.\nIt will stay here, with you on it.");
@@ -1275,7 +1284,7 @@ namespace MinimapMonitor2
             // Intr-o fereastra mica textul ar acoperi harta.
             if (help && ClientSize.Width >= 800 && ClientSize.Height >= 450 && mode != Mode.Menu) t += (t.Length > 0 ? "\n\n" : "") + (mode == Mode.Minimap
                 ? "S  -  select minimap\nWheel, + / -  -  zoom\nArrows  -  move\n2  -  Map"
-                : (linked ? (Live || Journal ? "DungeonJournal: live map" : "Addon: connected") : "Addon: no signal (needs version 5)") + "\nWheel, + / -  -  zoom\nDrag edges  -  resize\nR / double-click  -  " + (mapFull ? "window" : "full screen")
+                : (linked ? (Live || Journal ? "DungeonJournal: live map" : "Addon: connected") : "Addon: sleeping or not found") + "\nWheel, + / -  -  zoom\nDrag edges  -  resize\nR / double-click  -  " + (mapFull ? "window" : "full screen")
                     + (mapFull ? "" : "\nDrag inside  -  move") + (Dungeon ? "\nPageUp / PageDown  -  floor" : "") + "\n1  -  Minimap"
                     + (Dungeon && !haveRegion ? " (pick it once\n      to see it here too)" : ""))
                 + "\nM  -  other monitor\nH  -  hide this text\nEsc  -  menu";

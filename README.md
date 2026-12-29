@@ -3,7 +3,7 @@
 Minimapul și harta din World of Warcraft: Forever, live pe al doilea monitor.
 
 - **Minimap:** minimapul din joc, mărit pe monitorul 2.
-- **Map:** harta zonei cu poziția ta live, chiar și cu harta închisă în joc. În dungeons arată planul cu bossii și camera în care ești, cu minimapul live lângă el.
+- **Map:** harta cu poziția ta live, chiar și cu harta închisă în joc. În open world trebuie pornită cu `/hdrmap world`; altfel addonul doarme în afara dungeonurilor. În dungeons arată planul cu bossii și camera în care ești, cu minimapul live lângă el.
 
 ## Ce conține
 
@@ -39,7 +39,7 @@ Minimapul și harta din World of Warcraft: Forever, live pe al doilea monitor.
 
 Harta se redimensionează trăgând de margini sau colțuri. Când e fereastră, o muți trăgând de interior. Mărimea și locul se salvează.
 
-În joc: `M` în dungeon arată planul cu bossii (rotița schimbă etajul). Comenzi: `/hdrmap`, `/hdrmap scan`, `/hdrmap on`, `/hdrmap off`.
+În joc: `M` în dungeon arată planul cu bossii (rotița schimbă etajul). Comenzi: `/hdrmap`, `/hdrmap scan`, `/hdrmap world`, `/hdrmap small`, `/hdrmap on`, `/hdrmap off`.
 
 ## Modul automat
 
