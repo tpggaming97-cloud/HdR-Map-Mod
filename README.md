@@ -53,6 +53,10 @@ Programul nu folosește internetul, nu citește memoria jocului și nu trimite t
 - Pozițiile bossilor sunt aproximative. Scholomance are planul, dar fără bossi. The Underbelly (Dalaran) are bossii, dar fără imagine.
 - Proiectul nu e afiliat cu Blizzard și nu e aprobat de Blizzard. Îl folosești pe riscul tău.
 
+## Cu DungeonJournal
+
+Dacă ai și addonul [DungeonJournal](https://www.curseforge.com/wow/addons/dungeonjournal), harta lui live rămâne pe M, iar programul o oglindește pe monitorul 2. În dungeon apasă M, apoi butonul mic de hartă din dreapta-sus: harta mică rămâne pe ecran și cu M închis. Programul arată doar imaginea ei de pe ecran; niciun cod sau date din DungeonJournal nu sunt incluse aici.
+
 ## Surse
 
 Pozițiile bossilor, etajele și camerele vin din [DungeonPlanner](https://github.com/xdk78/DungeonPlanner) și sursele lui (licență MIT, vezi `HdRMapMod/LICENSES.txt`). Imaginile dungeonurilor sunt ale Blizzard și le desenează jocul din fișierele lui; niciuna nu e inclusă aici.

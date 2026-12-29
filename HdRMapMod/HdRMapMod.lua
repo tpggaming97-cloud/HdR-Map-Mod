@@ -1,5 +1,5 @@
 -- HdR Map Mod
--- 1. Draws a strip of 112 x 3 px blocks in the top-left corner of the game. The HdR Map Mod window reads it from the
+-- 1. Draws a thin, almost black strip in the top-left corner of the game. The HdR Map Mod window reads it from the
 --    screen. Nothing else leaves the game.
 -- 2. Inside a dungeon, M shows the dungeon's floor plan with its bosses (Dungeons.lua).
 -- Outdoors it sends the position the game gives to addons. In instances the game gives none: there it only knows the
@@ -7,7 +7,8 @@
 -- game too; in a dungeon only those who also run this addon are shown, by the room they send to the group.
 
 local _, ns = ...
-local BLOCK, BLOCKS = 3, 112
+local BLOCK, BLOCKS = 3, 130   -- 2 blocks that show "off" and "on", then 128 blocks of 3 bits
+local LEVEL, HEIGHT = 0.11, 2     -- how bright "on" is, and how many pixels tall the strip is
 local INTERVAL = 0.1          -- 10 updates per second
 local W, H = 1002, 668        -- canvas of a floor plan
 
@@ -46,7 +47,7 @@ for i = 1, BLOCKS do
         t:SetSnapToPixelGrid(false)
         t:SetTexelSnappingBias(0)
     end
-    t:SetSize(BLOCK, BLOCK)
+    t:SetSize(BLOCK, HEIGHT)
     t:SetPoint("TOPLEFT", strip, "TOPLEFT", (i - 1) * BLOCK, 0)
     blocks[i] = t
 end
@@ -57,7 +58,7 @@ local function Layout()
     if not h or h <= 0 then return end
     screenH = h
     strip:SetScale(768 / h)   -- 1 unit = 1 real pixel
-    strip:SetSize(BLOCKS * BLOCK, BLOCK)
+    strip:SetSize(BLOCKS * BLOCK, HEIGHT)
     strip:ClearAllPoints()
     strip:SetPoint("TOPLEFT", nil, "TOPLEFT", 0, 0)
 end
@@ -76,7 +77,7 @@ local party = { {}, {}, {}, {} }   -- party1..4: class (0 = not shown), x, y on 
 
 local function Send(s)
     count = 0
-    Put(0xA5C, 12); Put(3, 4)
+    Put(0xA5C, 12); Put(4, 4)
     Put((s.hasPos and 1 or 0) + (s.instance and 2 or 0) + (s.capture and 4 or 0) + (s.facing and 8 or 0)
         + (s.instance and s.hasPos and 16 or 0) + (s.shownInstance and 32 or 0) + (s.scan and 64 or 0), 8)
     Put(s.map or 0, 16); Put(s.instance and s.page or 0, 5)
@@ -94,21 +95,24 @@ local function Send(s)
         Put(class > 0 and Clamp(p.x * 65535, 65535) or 0, 16)
         Put(class > 0 and Clamp(p.y * 65535, 65535) or 0, 16)
     end
-    while count < 320 do Put(0, 1) end
+    -- Where a live dungeon map of another addon is on the screen; width 0 = there is none.
+    Put(s.liveW and s.liveL or 0, 13); Put(s.liveW and s.liveT or 0, 13); Put(s.liveW or 0, 13); Put(s.liveW and s.liveH or 0, 13)
+    while count < 368 do Put(0, 1) end
     local sum = 7
-    for w = 0, 19 do
+    for w = 0, 22 do
         local v = 0
         for i = 1, 16 do v = v * 2 + bits[w * 16 + i] end
         sum = (sum * 31 + v) % 65536
     end
     Put(sum, 16)
     for i = 1, BLOCKS do
-        local k = (i - 1) * 3
-        local r, g, b = bits[k + 1], bits[k + 2], bits[k + 3]
+        local k = (i - 3) * 3
+        local r, g, b = 0, 0, 0
+        if i == 2 then r, g, b = 1, 1, 1 elseif i > 2 then r, g, b = bits[k + 1], bits[k + 2], bits[k + 3] end
         local color = r * 4 + g * 2 + b
         if blocks[i].sent ~= color then
             blocks[i].sent = color
-            blocks[i]:SetColorTexture(r, g, b, 1)
+            blocks[i]:SetColorTexture(r * LEVEL, g * LEVEL, b * LEVEL, 1)
         end
     end
 end
@@ -417,6 +421,36 @@ end
 
 local function CanvasRect() return PixelRect(canvas) end
 
+-- DungeonJournal -------------------------------------------------------------------------------------------------------
+
+-- When the player also runs DungeonJournal, its own dungeon map (with bosses and its live position) stays on M, and the
+-- window mirrors it from the screen. We only ask it whether that map is showing, and look where it is.
+local journalMap = {}  -- [instance] = true once DungeonJournal has put its map on M there
+local function Journal()
+    local dj = _G.ForeverDungeonJournal_NS
+    return type(dj) == "table" and type(dj.IsWorldMapOverlayAttached) == "function" and dj or nil
+end
+
+local function FindLiveMap(open)
+    state.liveW = nil
+    local dj = state.instance and Journal()
+    if not dj then return end
+    local ok, attached = pcall(dj.IsWorldMapOverlayAttached)
+    if not (ok and attached) then return end
+    local l, t, w, h
+    if open then
+        if state.map then journalMap[state.map] = true end
+        l, t, w, h = BoxRect()
+    else
+        local small = _G.ForeverDungeonJournalSmallMap
+        if small and small:IsVisible() then l, t, w, h = PixelRect(small.body or small) end
+    end
+    if l and w >= 60 and h >= 60 and l > -1 and t > -1 then
+        state.liveL, state.liveT = Clamp(l, 8191), Clamp(t, 8191)
+        state.liveW, state.liveH = Clamp(w, 8191), Clamp(h, 8191)
+    end
+end
+
 -- Showing the plan ----------------------------------------------------------------------------------------------------
 
 local BAR = 30
@@ -595,10 +629,15 @@ end
 
 -- Updates -------------------------------------------------------------------------------------------------------------
 
+local openedAt
 local function UpdateMap(now, dungeon)
     local open = WorldMapFrame and WorldMapFrame:IsShown()
-    if not open then closed = false end
-    local planned = open and dungeon and not closed and PlacePlan(WorldMapFrame.ScrollContainer)
+    if not open then closed, openedAt = false, nil end
+    if open and not openedAt then openedAt = now end
+    FindLiveMap(open)
+    -- Give DungeonJournal a moment to put its map on M. Where it does, ours stays away.
+    local yield = Journal() and (journalMap[state.map or 0] or now - (openedAt or now) < 0.5)
+    local planned = open and dungeon and not closed and not yield and PlacePlan(WorldMapFrame.ScrollContainer)
     if planned then
         DrawPage(state.map, state.page)
         ShowHere(state.hasPos and state.x or nil, state.y)
@@ -659,7 +698,7 @@ local function Update()
     UpdateParty(now)
     SendRoom(now)
     if scan and state.instance then ScanStop("stopped, you entered an instance.") end
-    if scan then ScanStep(now) else UpdateMap(now, dungeon) end
+    if scan then state.liveW = nil; ScanStep(now) else UpdateMap(now, dungeon) end
     Send(state)
 end
 
@@ -692,6 +731,11 @@ SlashCmdList.HDRMAPMOD = function(msg)
     end
     local seen = 0
     for i = 1, 4 do if (party[i].class or 0) > 0 then seen = seen + 1 end end
+    if state.instance then
+        Say(state.liveW and "DungeonJournal's live map is on the second monitor."
+            or Journal() and "DungeonJournal found. Open the map (M) and press its small map button to keep the live map on."
+            or "DungeonJournal not found: showing the plan and your room.")
+    end
     Say(("%s, map %s%s, %s, %d group members on this map. Commands: /hdrmap scan, /hdrmap on, /hdrmap off"):format(
         strip:IsShown() and "on" or "off", tostring(state.map), state.instance and "/" .. state.page or "",
         state.instance and "area '" .. (roomText or "") .. "' " .. (state.hasPos and "known" or "unknown")

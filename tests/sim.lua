@@ -17,6 +17,7 @@ local function widget(kind)
     if k == "SetShown" then return function(s, v) touch(k); shown[s] = v and true or false end end
     if k == "Show" then return function(s) touch(k); shown[s] = true end end
     if k == "Hide" then return function(s) touch(k); shown[s] = false end end
+    if k == "IsVisible" then return function(s) return shown[s] end end
     if k == "IsShown" then return function(s) return shown[s] end end
     if k == "SetScript" then return function(s, n, f) s.scripts = s.scripts or {}; s.scripts[n] = f end end
     if k == "GetScaledRect" then return function() return 100, 50, 600, 400 end end
@@ -58,11 +59,12 @@ WorldMapFrame = { IsShown = function() return open end, GetMapID = function() re
 local ns = {}
 for _, f in ipairs({ "Dungeons.lua", "HdRMapMod.lua" }) do assert(loadfile(dir .. "/" .. f))("HdRMapMod", ns) end
 local strip = frames.HdRMapModFrame
--- the 112 blocks are the first textures the strip made: catch them through SetColorTexture order
+-- the 130 blocks are the first textures the strip made: catch them through SetColorTexture order
 local order = {}
 local function dump(tag)
   local out = {}
-  for i = 1, 112 do local c = order[i].color; out[i] = c[1] .. c[2] .. c[3] end
+  for i = 1, 130 do local c = order[i].color
+    for k = 1, 3 do assert(c[k] <= 0.12, "strip is bright"); out[#out + 1] = c[k] > 0.05 and 1 or 0 end end
   print(tag, table.concat(out))
 end
 do -- find the block textures through the upvalues of the update function
@@ -102,4 +104,15 @@ print("pins always come back: ok")
 run("after", 400); open = true; run("after", 20); local before = #alphas; touched = {}; run("after", 100); open = false; run("after", 5); open = true; run("after", 20)
 assert(#alphas == before and not next(touched), "zone map: arrows hidden again")
 print("open zone map is left alone: ok"); open = false
+-- with DungeonJournal: its map stays on M and is mirrored, ours stays away
+local plan, attached = frames.HdRMapModPlan, false
+ForeverDungeonJournal_NS = { IsWorldMapOverlayAttached = function() return attached end }
+ForeverDungeonJournalSmallMap = widget("Frame"); rawset(ForeverDungeonJournalSmallMap, "body", widget("Frame"))
+inst, iid, open = true, 36, false; run("journal-nothing", 3)
+attached = true; run("journal-small", 3)
+open = true; run("journal-M", 20); assert(not shown[plan], "our plan covers DungeonJournal")
+attached = false; run("journal-world", 20); assert(not shown[plan], "our plan covers the world map button")
+open = false; run("journal-off", 2)
+iid = 43; open = true; run("journal-unknown", 20); assert(shown[plan], "no fallback plan"); open = false; run("journal-off", 1)
+print("DungeonJournal keeps its map: ok")
 SlashCmdList.HDRMAPMOD("")
