@@ -1,0 +1,937 @@
+@echo off
+rem HdR Map Mod - minimapul si harta pe monitorul 2: oglindeste live o zona din fereastra WoW.
+rem Minimapul: oglindire de ferestre din Windows (DWM). Harta: citeste de pe ecran linia de pixeli desenata de addonul HdRMapMod.
+rem Nu citeste memoria jocului, nu ii trimite taste sau clickuri si nu foloseste internetul.
+set "MM2_SELF=%~f0"
+start "HdR Map Mod" /min powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -Command "try { $t=[IO.File]::ReadAllText($env:MM2_SELF); $m='//CS'+'START'; Add-Type -IgnoreWarnings -TypeDefinition $t.Substring($t.IndexOf($m)) -ReferencedAssemblies System.Windows.Forms,System.Drawing; [MinimapMonitor2.Program]::Run() } catch { $e=($_ | Out-String); Add-Type -AssemblyName System.Windows.Forms; [void][Windows.Forms.MessageBox]::Show($e,'HdR Map Mod - error') }"
+exit /b
+
+//CSSTART
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
+using System.Drawing.Text;
+using System.Globalization;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Windows.Forms;
+
+namespace MinimapMonitor2
+{
+    [StructLayout(LayoutKind.Sequential)]
+    public struct RECT { public int Left, Top, Right, Bottom; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct POINT { public int X, Y; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct ThumbProps
+    {
+        public uint Flags;
+        public RECT Dest;
+        public RECT Source;
+        public byte Opacity;
+        [MarshalAs(UnmanagedType.Bool)] public bool Visible;
+        [MarshalAs(UnmanagedType.Bool)] public bool ClientOnly;
+    }
+
+    public static class Native
+    {
+        public delegate bool EnumProc(IntPtr hWnd, IntPtr lParam);
+        [DllImport("dwmapi.dll")] public static extern int DwmRegisterThumbnail(IntPtr dest, IntPtr src, out IntPtr thumb);
+        [DllImport("dwmapi.dll")] public static extern int DwmUnregisterThumbnail(IntPtr thumb);
+        [DllImport("dwmapi.dll")] public static extern int DwmUpdateThumbnailProperties(IntPtr thumb, ref ThumbProps props);
+        [DllImport("user32.dll")] public static extern bool EnumWindows(EnumProc cb, IntPtr lParam);
+        [DllImport("user32.dll")] public static extern bool IsWindow(IntPtr h);
+        [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
+        [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr h);
+        [DllImport("user32.dll")] public static extern bool GetClientRect(IntPtr h, out RECT r);
+        [DllImport("user32.dll")] public static extern bool ClientToScreen(IntPtr h, ref POINT p);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetWindowText(IntPtr h, StringBuilder s, int max);
+        [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+        [DllImport("user32.dll")] public static extern IntPtr SetThreadDpiAwarenessContext(IntPtr ctx);
+        [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+    }
+
+    public static class Program
+    {
+        public static void Run()
+        {
+            // Pixeli reali pe fiecare monitor, chiar daca au scalari diferite in Windows.
+            try { Native.SetThreadDpiAwarenessContext(new IntPtr(-4)); }
+            catch (EntryPointNotFoundException) { Native.SetProcessDPIAware(); }
+            Application.EnableVisualStyles();
+            Application.Run(new MirrorForm());
+        }
+    }
+
+    public static class Theme
+    {
+        public static readonly Color Back = Color.FromArgb(0x12, 0x12, 0x14);
+        public static readonly Color Card = Color.FromArgb(0x1E, 0x1E, 0x1E);
+        public static readonly Color Row = Color.FromArgb(0x27, 0x27, 0x2A);
+        public static readonly Color Orange = Color.FromArgb(0xF6, 0xA2, 0x4E);
+        public static readonly Color Gold = Color.FromArgb(0xFF, 0xD2, 0x3C);
+        public static readonly Color Fire = Color.FromArgb(0xF0, 0x64, 0x14);
+        public static readonly Color Blue = Color.FromArgb(0x42, 0xD0, 0xF6);
+        public static readonly Color DeepBlue = Color.FromArgb(0x0A, 0x66, 0xB4);
+        public static readonly Color Text = Color.FromArgb(0xF2, 0xEE, 0xE4);
+        public static readonly Color Muted = Color.FromArgb(0xA6, 0xA6, 0xAC);
+
+        static string family;
+        public static Font Make(float px, FontStyle style)
+        {
+            if (family == null)
+            {
+                family = "Segoe UI";
+                try { using (FontFamily f = new FontFamily("Bahnschrift")) family = f.Name; }
+                catch (ArgumentException) { }
+            }
+            return new Font(family, px, style, GraphicsUnit.Pixel);
+        }
+
+        // Forma inclinata a butoanelor din HdR Menu.
+        public static GraphicsPath Slant(RectangleF r)
+        {
+            float k = r.Height * 0.28f;
+            GraphicsPath p = new GraphicsPath();
+            p.AddPolygon(new PointF[] {
+                new PointF(r.Left + k, r.Top), new PointF(r.Right, r.Top),
+                new PointF(r.Right - k, r.Bottom), new PointF(r.Left, r.Bottom) });
+            return p;
+        }
+
+        public static void DrawText(Graphics g, string t, float px, FontStyle st, Color c, RectangleF box, StringAlignment al)
+        {
+            using (Font f = Make(px, st))
+            using (Brush b = new SolidBrush(c))
+            using (StringFormat sf = new StringFormat())
+            {
+                sf.Alignment = al; sf.LineAlignment = StringAlignment.Center;
+                g.DrawString(t, f, b, box, sf);
+            }
+        }
+    }
+
+    public class PageButton
+    {
+        public string Id, Label, Note;
+        public RectangleF Box;
+        public Color Accent;
+        public float Px;
+        public PageButton(string id, string label, string note, RectangleF box, Color accent, float px)
+        { Id = id; Label = label; Note = note; Box = box; Accent = accent; Px = px; }
+    }
+
+    public class ClickedArgs : EventArgs
+    {
+        public readonly string Id;
+        public ClickedArgs(string id) { Id = id; }
+    }
+
+    // Pagina initiala si intrebarea de inchidere. Desenate la 1280 x 720 si scalate pe monitor.
+    public class MenuView : Control
+    {
+        const float W = 1280, H = 720;
+        bool confirm;
+        string note = "";
+        PageButton hover;
+        readonly List<PageButton> home = new List<PageButton>();
+        readonly List<PageButton> ask = new List<PageButton>();
+        public event EventHandler<ClickedArgs> Clicked;
+
+        public MenuView()
+        {
+            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer |
+                ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
+            BackColor = Theme.Back;
+            home.Add(new PageButton("minimap", "MINIMAP", "Always live", new RectangleF(240, 390, 390, 130), Theme.Orange, 44));
+            home.Add(new PageButton("map", "MAP", "Your position live, map can stay closed", new RectangleF(650, 390, 390, 130), Theme.Blue, 44));
+            home.Add(new PageButton("close", "CLOSE", null, new RectangleF(560, 556, 160, 42), Theme.Muted, 18));
+            ask.Add(new PageButton("yes", "YES", null, new RectangleF(400, 400, 230, 84), Theme.Orange, 34));
+            ask.Add(new PageButton("no", "NO", null, new RectangleF(650, 400, 230, 84), Theme.Blue, 34));
+        }
+
+        public bool Confirm
+        {
+            get { return confirm; }
+            set { confirm = value; hover = null; Cursor = Cursors.Default; Invalidate(); }
+        }
+
+        public string Note { set { if (note != value) { note = value; Invalidate(); } } }
+
+        float Zoom { get { return Math.Max(0.1f, Math.Min(Width / W, Height / H)); } }
+
+        PageButton Hit(Point p)
+        {
+            float z = Zoom;
+            PointF q = new PointF((p.X - (Width - W * z) / 2) / z, (p.Y - (Height - H * z) / 2) / z);
+            foreach (PageButton b in confirm ? ask : home) if (b.Box.Contains(q)) return b;
+            return null;
+        }
+
+        protected override void OnMouseMove(MouseEventArgs e)
+        {
+            base.OnMouseMove(e);
+            PageButton b = Hit(e.Location);
+            if (b == hover) return;
+            hover = b;
+            Cursor = b == null ? Cursors.Default : Cursors.Hand;
+            Invalidate();
+        }
+
+        protected override void OnMouseLeave(EventArgs e)
+        {
+            base.OnMouseLeave(e);
+            hover = null; Invalidate();
+        }
+
+        protected override void OnMouseClick(MouseEventArgs e)
+        {
+            base.OnMouseClick(e);
+            PageButton b = e.Button == MouseButtons.Left ? Hit(e.Location) : null;
+            if (b != null && Clicked != null) Clicked(this, new ClickedArgs(b.Id));
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            Graphics g = e.Graphics;
+            float z = Zoom;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.TextRenderingHint = TextRenderingHint.AntiAlias;
+            g.TranslateTransform((Width - W * z) / 2, (Height - H * z) / 2);
+            g.ScaleTransform(z, z);
+
+            RectangleF card = new RectangleF(140, 40, 1000, 640);
+            using (Brush b = new SolidBrush(Theme.Card)) g.FillRectangle(b, card);
+            using (Pen p = new Pen(Color.FromArgb(58, 58, 62), 1)) g.DrawRectangle(p, card.X, card.Y, card.Width, card.Height);
+
+            DrawLogo(g);
+            RectangleF line = new RectangleF(card.X, 226, card.Width, 3);
+            using (LinearGradientBrush b = new LinearGradientBrush(line, Theme.Orange, Theme.Blue, 0f)) g.FillRectangle(b, line);
+
+            if (confirm)
+                Theme.DrawText(g, "Do you want to close the app?", 42, FontStyle.Bold, Theme.Text, new RectangleF(160, 280, 960, 80), StringAlignment.Center);
+            else
+            {
+                Theme.DrawText(g, "Welcome", 58, FontStyle.Bold, Theme.Text, new RectangleF(160, 244, 960, 80), StringAlignment.Center);
+                Theme.DrawText(g, "Choose what to show on this monitor", 23, FontStyle.Regular, Theme.Muted, new RectangleF(160, 326, 960, 40), StringAlignment.Center);
+            }
+            foreach (PageButton b in confirm ? ask : home) DrawButton(g, b, b == hover);
+
+            string foot = confirm ? "Y / Enter = Yes     N / Esc = No"
+                : (note.Length > 0 ? note.Replace("\n", " ") : "1 = Minimap     2 = Map     M = other monitor     Esc = close");
+            Theme.DrawText(g, foot, 17, FontStyle.Regular, !confirm && note.Length > 0 ? Theme.Orange : Theme.Muted,
+                new RectangleF(160, 622, 960, 40), StringAlignment.Center);
+        }
+
+        void DrawLogo(Graphics g)
+        {
+            using (FontFamily ff = new FontFamily("Segoe UI"))
+            using (GraphicsPath p = new GraphicsPath())
+            {
+                p.AddString("HdR", ff, (int)(FontStyle.Bold | FontStyle.Italic), 120, new PointF(0, 0), StringFormat.GenericTypographic);
+                RectangleF b = p.GetBounds();
+                using (Matrix m = new Matrix())
+                {
+                    m.Translate(640 - b.X - b.Width / 2, 62 - b.Y);
+                    p.Transform(m);
+                }
+                b = p.GetBounds();
+                using (Pen o = new Pen(Theme.DeepBlue, 14)) { o.LineJoin = LineJoin.Round; g.DrawPath(o, p); }
+                using (Pen o = new Pen(Color.FromArgb(10, 10, 14), 7)) { o.LineJoin = LineJoin.Round; g.DrawPath(o, p); }
+                using (LinearGradientBrush f = new LinearGradientBrush(RectangleF.Inflate(b, 2, 2), Theme.Gold, Theme.Fire, 90f)) g.FillPath(f, p);
+            }
+            Theme.DrawText(g, "M A P   M O D", 24, FontStyle.Bold, Theme.Orange, new RectangleF(160, 172, 960, 40), StringAlignment.Center);
+        }
+
+        static void DrawButton(Graphics g, PageButton b, bool hot)
+        {
+            using (GraphicsPath p = Theme.Slant(b.Box))
+            using (Brush back = new SolidBrush(Theme.Row))
+            using (Brush tint = new SolidBrush(Color.FromArgb(hot ? 80 : 26, b.Accent)))
+            using (Pen edge = new Pen(b.Accent, hot ? 3f : 2f))
+            {
+                g.FillPath(back, p); g.FillPath(tint, p); g.DrawPath(edge, p);
+            }
+            RectangleF t = b.Box;
+            if (b.Note != null)
+            {
+                t = new RectangleF(b.Box.X, b.Box.Y + 14, b.Box.Width, 66);
+                Theme.DrawText(g, b.Note, 15, FontStyle.Regular, Theme.Muted,
+                    new RectangleF(b.Box.X + 20, b.Box.Y + 80, b.Box.Width - 40, 32), StringAlignment.Center);
+            }
+            Theme.DrawText(g, b.Label, b.Px, FontStyle.Bold, hot ? Color.White : Theme.Text, t, StringAlignment.Center);
+        }
+    }
+
+    // Strat semitransparent folosit doar cand alegi minimapul.
+    public class SelectForm : Form
+    {
+        public Point Center;
+        public int Radius;
+        public bool Dragging;
+        public event EventHandler Done;
+        public event EventHandler Cancelled;
+
+        public SelectForm()
+        {
+            FormBorderStyle = FormBorderStyle.None;
+            StartPosition = FormStartPosition.Manual;
+            AutoScaleMode = AutoScaleMode.None;
+            ShowInTaskbar = false;
+            BackColor = Color.Black;
+            Opacity = 0.5;
+            Cursor = Cursors.Cross;
+            DoubleBuffered = true;
+            KeyPreview = true;
+        }
+
+        protected override void OnMouseDown(MouseEventArgs e)
+        {
+            if (e.Button != MouseButtons.Left) return;
+            Center = e.Location; Radius = 0; Dragging = true; Invalidate();
+        }
+
+        protected override void OnMouseMove(MouseEventArgs e)
+        {
+            if (!Dragging) return;
+            double dx = e.X - Center.X, dy = e.Y - Center.Y;
+            Radius = (int)Math.Round(Math.Sqrt(dx * dx + dy * dy));
+            Invalidate();
+        }
+
+        protected override void OnMouseUp(MouseEventArgs e)
+        {
+            if (!Dragging) return;
+            Dragging = false;
+            if (Radius >= 8 && Done != null) Done(this, EventArgs.Empty);
+            else Invalidate();
+        }
+
+        protected override void OnKeyDown(KeyEventArgs e)
+        {
+            if (e.KeyCode == Keys.Escape && Cancelled != null) Cancelled(this, EventArgs.Empty);
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            Graphics g = e.Graphics;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            using (Font f = Theme.Make(34, FontStyle.Bold))
+            using (StringFormat sf = new StringFormat())
+            {
+                sf.Alignment = StringAlignment.Center;
+                sf.LineAlignment = StringAlignment.Center;
+                g.DrawString("Click the CENTER of the minimap and drag to its edge\n(Esc = back)",
+                    f, Brushes.White, ClientRectangle, sf);
+            }
+            if (Radius > 0)
+            {
+                Rectangle r = new Rectangle(Center.X - Radius, Center.Y - Radius, Radius * 2, Radius * 2);
+                using (Pen p = new Pen(Theme.Orange, 4)) { g.DrawEllipse(p, r); g.DrawRectangle(p, r); }
+            }
+        }
+    }
+
+    // Ce trimite addonul prin linia de pixeli din coltul stanga-sus al jocului.
+    public class Link
+    {
+        public const int Block = 3, Blocks = 59;
+        public bool HasPos, InInstance, Capture, HasFacing;
+        public int Map, Shown, Seq;
+        public double X, Y, Facing;   // X, Y: 0..1; Facing: grade, spre stanga fata de nord
+        public Rectangle Rect;
+        int[] w; int pos;
+
+        int Get(int n)
+        {
+            int v = 0;
+            for (int i = 0; i < n; i++, pos++) v = v * 2 + ((w[pos / 16] >> (15 - pos % 16)) & 1);
+            return v;
+        }
+
+        public string Key { get { return (InInstance ? "i" : "m") + Map; } }
+
+        public static Link Read(Bitmap b)
+        {
+            int[] w = new int[11];
+            for (int i = 0; i < 176; i++)
+            {
+                Color c = b.GetPixel((i / 3) * Block + 1, 1);
+                int v = i % 3 == 0 ? c.R : (i % 3 == 1 ? c.G : c.B);
+                if (v >= 128) w[i / 16] |= 1 << (15 - i % 16);
+            }
+            int sum = 7;
+            for (int i = 0; i < 10; i++) sum = (sum * 31 + w[i]) & 0xFFFF;
+            if (sum != w[10]) return null;
+            Link l = new Link(); l.w = w;
+            if (l.Get(12) != 0xA5C || l.Get(4) != 1) return null;
+            int f = l.Get(8);
+            l.HasPos = (f & 1) != 0; l.InInstance = (f & 2) != 0; l.Capture = (f & 4) != 0; l.HasFacing = (f & 8) != 0;
+            l.Map = l.Get(16); l.X = l.Get(16) / 65535.0; l.Y = l.Get(16) / 65535.0;
+            l.Facing = l.Get(10) * 360.0 / 1024; l.Shown = l.Get(16);
+            int x = l.Get(13), y = l.Get(13), ww = l.Get(13), hh = l.Get(13);
+            l.Rect = new Rectangle(x, y, ww, hh); l.Seq = l.Get(8);
+            return l;
+        }
+    }
+
+    public enum Mode { Menu, Minimap, Map }
+
+    public class MirrorForm : Form
+    {
+        IntPtr src = IntPtr.Zero;
+        IntPtr thumb = IntPtr.Zero;
+        readonly Timer timer = new Timer();
+        SelectForm select;
+        bool placed, help = true, haveRegion;
+        int screenIndex = -1;
+        // Zona, raportata la inaltimea jocului si ancorata in dreapta sus, ca interfata WoW.
+        double fromRight, fromTop, side;
+        string status = "";
+        Mode mode = Mode.Menu;
+        readonly MenuView menu = new MenuView();
+        readonly Timer live = new Timer();
+        Link link;                 // ultimul semnal bun de la addon
+        DateTime linkTime = DateTime.MinValue;
+        bool linked, evenTick;
+        int copiedSeq = -1, pendingSeq = -1;
+        Bitmap pending; DateTime pendingTime; string pendingKey;
+        string mapKey = "";
+        Bitmap mapImage, mapFit;   // harta salvata si varianta la marimea monitorului
+        double zoom = 1, ax, ay, facing;
+        bool arrow;
+        Size lastClient = Size.Empty;
+        readonly string cfg = Path.Combine(Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "MinimapMonitor2"), "config.txt");
+        string MapDir { get { return Path.Combine(Path.GetDirectoryName(cfg), "maps"); } }
+        // In dungeon minimapul sta langa harta; in rest harta ia tot monitorul.
+        bool Dungeon { get { return mode == Mode.Map && link != null && link.InInstance; } }
+        bool Mirror { get { return mode == Mode.Minimap || Dungeon; } }
+
+        public MirrorForm()
+        {
+            Text = "HdR Map Mod";
+            FormBorderStyle = FormBorderStyle.None;
+            StartPosition = FormStartPosition.Manual;
+            AutoScaleMode = AutoScaleMode.None;
+            BackColor = Theme.Back;
+            DoubleBuffered = true;
+            KeyPreview = true;
+            LoadConfig();
+            BuildMenu();
+            timer.Interval = 250;
+            timer.Tick += delegate { Tick(); };
+            live.Interval = 50;
+            live.Tick += delegate { LiveTick(); };
+        }
+
+        protected override void OnShown(EventArgs e)
+        {
+            base.OnShown(e);
+            Tick();
+            if (!placed) PlaceOn(PickScreen());
+            timer.Start();
+            live.Start();
+        }
+
+        void BuildMenu()
+        {
+            menu.Dock = DockStyle.Fill;
+            menu.Clicked += delegate(object sender, ClickedArgs e)
+            {
+                if (e.Id == "minimap") SetMode(Mode.Minimap);
+                else if (e.Id == "map") SetMode(Mode.Map);
+                else if (e.Id == "close") menu.Confirm = true;
+                else if (e.Id == "yes") Close();
+                else menu.Confirm = false;
+            };
+            Controls.Add(menu);
+        }
+
+        void SetMode(Mode m)
+        {
+            EndSelect();
+            mode = m;
+            menu.Confirm = false;
+            menu.Visible = m == Mode.Menu;
+            if (m != Mode.Menu) Focus();
+            Tick();
+            UpdateThumb();
+            Invalidate();
+        }
+
+        void Tick()
+        {
+            if (src != IntPtr.Zero && !Native.IsWindow(src)) Detach();
+            if (src == IntPtr.Zero)
+            {
+                IntPtr found = FindGame(Handle);
+                if (found == IntPtr.Zero) { SetStatus("Waiting for WoW to start..."); return; }
+                int hr = Native.DwmRegisterThumbnail(Handle, found, out thumb);
+                if (hr != 0) { thumb = IntPtr.Zero; SetStatus("Windows refused to mirror the game (0x" + hr.ToString("X8") + ")"); return; }
+                src = found;
+                lastClient = Size.Empty;
+                PlaceOn(PickScreen());
+            }
+            if (Native.IsIconic(src)) { SetStatus("WoW is minimized."); return; }
+            SetStatus("");
+            Size c = GameSize();
+            if (c.Width < 100 || c.Height < 100) return;
+            if (mode == Mode.Minimap && !haveRegion && select == null) StartSelect();
+            if (c != lastClient) { lastClient = c; UpdateThumb(); }
+        }
+
+        // Copiaza de pe ecran o zona din fereastra jocului.
+        Bitmap Grab(Rectangle m)
+        {
+            if (m.Width < 1 || m.Height < 1) return null;
+            POINT o; o.X = 0; o.Y = 0;
+            if (!Native.ClientToScreen(src, ref o)) return null;
+            Bitmap b = new Bitmap(m.Width, m.Height, PixelFormat.Format32bppRgb);
+            try
+            {
+                using (Graphics g = Graphics.FromImage(b))
+                    g.CopyFromScreen(o.X + m.X, o.Y + m.Y, 0, 0, m.Size);
+                return b;
+            }
+            catch (Exception) { b.Dispose(); return null; }
+        }
+
+        void LiveTick()
+        {
+            if (mode != Mode.Map || src == IntPtr.Zero || Native.IsIconic(src)) return;
+            evenTick = !evenTick;
+            if (evenTick) ReadLink();
+            bool now = (DateTime.UtcNow - linkTime).TotalSeconds < 3;
+            if (now != linked) { linked = now; Invalidate(); }
+            if (link != null && link.HasPos && !link.InInstance) MoveArrow();
+        }
+
+        void ReadLink()
+        {
+            Link l;
+            using (Bitmap b = Grab(new Rectangle(0, 0, Link.Block * Link.Blocks, Link.Block)))
+            {
+                if (b == null) return;
+                l = Link.Read(b);
+            }
+            if (l == null) return;
+            bool wasDungeon = Dungeon;
+            link = l; linkTime = DateTime.UtcNow;
+            if (l.Map != 0 && l.Key != mapKey) { mapKey = l.Key; arrow = false; LoadMapImage(); }
+            if (Dungeon != wasDungeon) { DropFit(); UpdateThumb(); Invalidate(); }
+            CopyMap(l);
+        }
+
+        // Harta deschisa in joc e copiata o data, apoi salvata doar daca era inca deschisa dupa copiere.
+        void CopyMap(Link l)
+        {
+            if (!l.Capture) { DropPending(); copiedSeq = -1; return; }
+            if (pending != null && pendingSeq == l.Seq)
+            {
+                if ((DateTime.UtcNow - pendingTime).TotalMilliseconds < 150) return;
+                Bitmap done = pending; pending = null;
+                copiedSeq = l.Seq;
+                try
+                {
+                    Directory.CreateDirectory(MapDir);
+                    done.Save(Path.Combine(MapDir, pendingKey + ".png"), ImageFormat.Png);
+                }
+                catch (Exception) { }
+                if (pendingKey == mapKey) SetMapImage(done); else done.Dispose();
+                return;
+            }
+            if (l.Seq == copiedSeq) return;
+            Rectangle m = l.Rect;
+            m.Intersect(new Rectangle(Point.Empty, GameSize()));
+            if (m.Width < 100 || m.Height < 100) return;
+            DropPending();
+            pending = Grab(m);
+            pendingSeq = l.Seq; pendingTime = DateTime.UtcNow;
+            pendingKey = (l.InInstance ? "i" : "m") + l.Shown;
+        }
+
+        void DropPending() { if (pending != null) { pending.Dispose(); pending = null; } }
+        void DropFit() { if (mapFit != null) { mapFit.Dispose(); mapFit = null; } }
+
+        void SetMapImage(Bitmap b)
+        {
+            if (mapImage != null) mapImage.Dispose();
+            mapImage = b;
+            DropFit();
+            Invalidate();
+        }
+
+        void LoadMapImage()
+        {
+            Bitmap b = null;
+            try
+            {
+                string f = Path.Combine(MapDir, mapKey + ".png");
+                if (File.Exists(f)) using (Bitmap t = new Bitmap(f)) b = new Bitmap(t);
+            }
+            catch (Exception) { b = null; }
+            SetMapImage(b);
+        }
+
+        // Sageata aluneca spre pozitia noua, ca sa nu sara de 10 ori pe secunda.
+        void MoveArrow()
+        {
+            double dx = link.X - ax, dy = link.Y - ay;
+            double turn = ((link.Facing - facing) % 360 + 540) % 360 - 180;
+            if (!arrow || Math.Abs(dx) + Math.Abs(dy) > 0.05) { ax = link.X; ay = link.Y; facing = link.Facing; arrow = true; Invalidate(); return; }
+            if (Math.Abs(dx) + Math.Abs(dy) < 0.00005 && Math.Abs(turn) < 0.5) return;
+            ax += dx * 0.4; ay += dy * 0.4; facing += turn * 0.5;
+            Invalidate();
+        }
+
+        Rectangle MapArea()
+        {
+            if (!Dungeon || !haveRegion) return ClientRectangle;
+            Rectangle a = MiniArea();
+            return new Rectangle(0, 0, a.Left, ClientSize.Height);
+        }
+
+        // Unde sta minimapul pe monitor.
+        Rectangle MiniArea()
+        {
+            if (!Dungeon) return ClientRectangle;
+            int side = Math.Min(ClientSize.Height, ClientSize.Width * 3 / 10);
+            return new Rectangle(ClientSize.Width - side, (ClientSize.Height - side) / 2, side, side);
+        }
+
+        static Rectangle FitIn(Rectangle area, Size s)
+        {
+            double k = Math.Min((double)area.Width / s.Width, (double)area.Height / s.Height);
+            int w = Math.Max(1, (int)Math.Round(s.Width * k)), h = Math.Max(1, (int)Math.Round(s.Height * k));
+            return new Rectangle(area.X + (area.Width - w) / 2, area.Y + (area.Height - h) / 2, w, h);
+        }
+
+        void DrawMap(Graphics g)
+        {
+            Rectangle area = MapArea();
+            if (mapImage == null)
+            {
+                string m = !linked ? "Waiting for the HdR Map Mod addon..."
+                    : (Dungeon ? "Open the map (M) once in this dungeon.\nIt will stay here."
+                               : "Open the map (M) once in this zone.\nIt will stay here, with you on it.");
+                g.TextRenderingHint = TextRenderingHint.AntiAlias;
+                Theme.DrawText(g, m, 34, FontStyle.Bold, Theme.Orange, area, StringAlignment.Center);
+                return;
+            }
+            Rectangle fit = FitIn(area, mapImage.Size);
+            double z = Dungeon ? 1 : zoom, w = fit.Width * z, h = fit.Height * z;
+            double left = Origin(area.X, area.Width, w, ax), top = Origin(area.Y, area.Height, h, ay);
+            if (z == 1)
+            {
+                if (mapFit == null || mapFit.Size != fit.Size)
+                {
+                    DropFit();
+                    mapFit = new Bitmap(fit.Width, fit.Height, PixelFormat.Format32bppPArgb);
+                    using (Graphics q = Graphics.FromImage(mapFit))
+                    {
+                        q.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                        q.PixelOffsetMode = PixelOffsetMode.HighQuality;
+                        q.DrawImage(mapImage, new Rectangle(Point.Empty, fit.Size));
+                    }
+                }
+                g.DrawImage(mapFit, fit);
+            }
+            else
+            {
+                double k = mapImage.Width / w;
+                RectangleF to = RectangleF.Intersect(new RectangleF((float)left, (float)top, (float)w, (float)h), area);
+                RectangleF from = new RectangleF((float)((to.X - left) * k), (float)((to.Y - top) * k), (float)(to.Width * k), (float)(to.Height * k));
+                g.InterpolationMode = InterpolationMode.Bilinear;
+                g.DrawImage(mapImage, to, from, GraphicsUnit.Pixel);
+            }
+            if (Dungeon || !arrow) return;
+            GraphicsState st = g.Save();
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.TranslateTransform((float)(left + ax * w), (float)(top + ay * h));
+            float u = Math.Max(1f, ClientSize.Height / 1080f);
+            g.ScaleTransform(u, u);
+            using (Brush glow = new SolidBrush(Color.FromArgb(70, Theme.Blue))) g.FillEllipse(glow, -26, -26, 52, 52);
+            using (Pen ring = new Pen(Theme.Blue, 2)) g.DrawEllipse(ring, -26, -26, 52, 52);
+            g.RotateTransform((float)-facing);
+            PointF[] tri = new PointF[] { new PointF(0, -19), new PointF(13, 15), new PointF(0, 7), new PointF(-13, 15) };
+            using (Brush b = new SolidBrush(Theme.Orange)) g.FillPolygon(b, tri);
+            using (Pen p = new Pen(Color.Black, 2)) g.DrawPolygon(p, tri);
+            g.Restore(st);
+        }
+
+        // Marginea hartii pe o axa: centrata daca incape, altfel urmareste personajul.
+        static double Origin(int start, int view, double size, double at)
+        {
+            if (size <= view) return start + (view - size) / 2;
+            return start + Math.Max(view - size, Math.Min(0, view / 2.0 - at * size));
+        }
+
+        void Detach()
+        {
+            EndSelect();
+            if (thumb != IntPtr.Zero) Native.DwmUnregisterThumbnail(thumb);
+            thumb = IntPtr.Zero; src = IntPtr.Zero;
+        }
+
+        void SetStatus(string s) { if (s != status) { status = s; menu.Note = s; Invalidate(); } }
+
+        static IntPtr FindGame(IntPtr self)
+        {
+            IntPtr best = IntPtr.Zero; int bestScore = 1; 
+            Native.EnumWindows(delegate(IntPtr h, IntPtr l)
+            {
+                if (h == self || !Native.IsWindowVisible(h)) return true;
+                StringBuilder sb = new StringBuilder(256);
+                Native.GetWindowText(h, sb, 256);
+                if (sb.Length == 0) return true;
+                uint pid; Native.GetWindowThreadProcessId(h, out pid);
+                string name;
+                try { using (Process p = Process.GetProcessById((int)pid)) name = p.ProcessName.ToLowerInvariant(); }
+                catch (Exception) { return true; }
+                if (name == "explorer" || name.StartsWith("wowup") || name.StartsWith("wowhead")) return true;
+                int score = 0;
+                if (sb.ToString() == "World of Warcraft") score += 2;
+                if (name.StartsWith("wow")) score += 2;
+                if (score > bestScore) { bestScore = score; best = h; }
+                return true;
+            }, IntPtr.Zero);
+            return best;
+        }
+
+        int PickScreen()
+        {
+            Screen[] all = Screen.AllScreens;
+            if (screenIndex >= 0 && screenIndex < all.Length) return screenIndex;
+            string game = src != IntPtr.Zero ? Screen.FromHandle(src).DeviceName : Screen.PrimaryScreen.DeviceName;
+            for (int i = 0; i < all.Length; i++) if (all[i].DeviceName != game) return i;
+            return 0;
+        }
+
+        void PlaceOn(int i)
+        {
+            placed = true;
+            Bounds = Screen.AllScreens[i].Bounds;
+            if (select != null) select.Bounds = Bounds;
+            UpdateThumb();
+            Invalidate();
+        }
+
+        Size GameSize()
+        {
+            RECT r;
+            if (src == IntPtr.Zero || !Native.GetClientRect(src, out r)) return Size.Empty;
+            return new Size(r.Right - r.Left, r.Bottom - r.Top);
+        }
+
+        static RECT ToRect(Rectangle r)
+        {
+            RECT x; x.Left = r.Left; x.Top = r.Top; x.Right = r.Right; x.Bottom = r.Bottom; return x;
+        }
+
+        Rectangle Fit(Size s) { return FitIn(ClientRectangle, s); }
+
+        void UpdateThumb()
+        {
+            if (thumb == IntPtr.Zero) return;
+            Size c = GameSize();
+            if (c.Width < 100 || c.Height < 100) return;
+            Rectangle from = new Rectangle(Point.Empty, c);
+            if (select == null && Mirror && haveRegion)
+            {
+                int s = Math.Max(16, Math.Min((int)Math.Round(side * c.Height), Math.Min(c.Width, c.Height)));
+                int x = c.Width - (int)Math.Round(fromRight * c.Height);
+                int y = (int)Math.Round(fromTop * c.Height);
+                x = Math.Max(0, Math.Min(x, c.Width - s));
+                y = Math.Max(0, Math.Min(y, c.Height - s));
+                from = new Rectangle(x, y, s, s);
+            }
+            ThumbProps p = new ThumbProps();
+            p.Flags = 0x1F; // destinatie, sursa, opacitate, vizibil, doar zona client
+            p.Dest = ToRect(FitIn(select == null ? MiniArea() : ClientRectangle, from.Size));
+            p.Source = ToRect(from);
+            p.Opacity = 255; p.ClientOnly = true;
+            p.Visible = select != null || (Mirror && haveRegion);
+            if (from.Width < 1 || from.Height < 1) return;
+            Native.DwmUpdateThumbnailProperties(thumb, ref p);
+        }
+
+        void StartSelect()
+        {
+            if (mode != Mode.Minimap || select != null || thumb == IntPtr.Zero) return;
+            select = new SelectForm();
+            select.Bounds = Bounds;
+            select.Done += delegate { FinishSelect(); };
+            select.Cancelled += delegate { if (haveRegion) EndSelect(); else SetMode(Mode.Menu); };
+            UpdateThumb();
+            select.Show(this);
+            select.Bounds = Bounds;
+            select.Activate();
+        }
+
+        void FinishSelect()
+        {
+            Size c = GameSize();
+            if (c.Width < 100 || c.Height < 100) return;
+            Rectangle f = Fit(c);
+            double k = (double)c.Width / f.Width, h = c.Height;
+            double r = select.Radius * k;
+            double cx = (select.Center.X - f.X) * k, cy = (select.Center.Y - f.Y) * k;
+            fromRight = (c.Width - (cx - r)) / h;
+            fromTop = (cy - r) / h;
+            side = 2 * r / h;
+            haveRegion = true;
+            SaveConfig();
+            EndSelect();
+        }
+
+        void EndSelect()
+        {
+            if (select == null) return;
+            SelectForm s = select; select = null;
+            s.Hide();
+            BeginInvoke(new MethodInvoker(s.Dispose));
+            UpdateThumb();
+            Invalidate();
+        }
+
+        // Muta sau redimensioneaza zona cu pixeli din joc.
+        void Nudge(int dx, int dy, int grow)
+        {
+            Size c = GameSize();
+            if (!Mirror || !haveRegion || select != null || c.Height < 100) return;
+            double h = c.Height;
+            double max = Math.Min(c.Width, c.Height) / h;
+            double ns = Math.Max(32 / h, Math.Min(side + 2 * grow / h, max));
+            double d = (ns - side) / 2;
+            side = ns;
+            fromRight = Math.Max(side, Math.Min(fromRight + d - dx / h, c.Width / h));
+            fromTop = Math.Max(0, Math.Min(fromTop - d + dy / h, 1 - side));
+            UpdateThumb();
+            SaveConfig();
+        }
+
+        protected override void OnMouseWheel(MouseEventArgs e) { ZoomBy(e.Delta > 0); }
+
+        void ZoomBy(bool closer)
+        {
+            if (Mirror) { Nudge(0, 0, closer ? -3 : 3); return; }
+            if (mode != Mode.Map) return;
+            zoom = Math.Max(1, Math.Min(8, closer ? zoom * 1.25 : zoom / 1.25));
+            if (zoom < 1.01) zoom = 1;
+            SaveConfig(); Invalidate();
+        }
+
+        protected override bool ProcessCmdKey(ref Message msg, Keys k)
+        {
+            if (k == Keys.Escape)
+            {
+                if (mode != Mode.Menu) SetMode(Mode.Menu);
+                else menu.Confirm = !menu.Confirm;
+                return true;
+            }
+            if (mode == Mode.Menu && menu.Confirm)
+            {
+                if (k == Keys.Y || k == Keys.Enter) Close();
+                else if (k == Keys.N) menu.Confirm = false;
+                return true;
+            }
+            if (k == Keys.D1 || k == Keys.NumPad1) { SetMode(Mode.Minimap); return true; }
+            if (k == Keys.D2 || k == Keys.NumPad2) { SetMode(Mode.Map); return true; }
+            if (k == Keys.M)
+            {
+                screenIndex = (PickScreen() + 1) % Screen.AllScreens.Length;
+                SaveConfig(); PlaceOn(screenIndex); return true;
+            }
+            if (mode == Mode.Menu) return base.ProcessCmdKey(ref msg, k);
+            switch (k)
+            {
+                case Keys.S: StartSelect(); return true;
+                case Keys.H: help = !help; SaveConfig(); Invalidate(); return true;
+                case Keys.Left: Nudge(-1, 0, 0); return true;
+                case Keys.Right: Nudge(1, 0, 0); return true;
+                case Keys.Up: Nudge(0, -1, 0); return true;
+                case Keys.Down: Nudge(0, 1, 0); return true;
+                case Keys.Add: case Keys.Oemplus: case Keys.Oemplus | Keys.Shift: ZoomBy(true); return true;
+                case Keys.Subtract: case Keys.OemMinus: ZoomBy(false); return true;
+            }
+            return base.ProcessCmdKey(ref msg, k);
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            if (mode == Mode.Map && src != IntPtr.Zero) DrawMap(e.Graphics);
+            e.Graphics.ResetTransform();
+            string t = status;
+            if (help && mode != Mode.Menu) t += (t.Length > 0 ? "\n\n" : "") + (mode == Mode.Minimap
+                ? "S  -  select minimap\nWheel, + / -  -  zoom\nArrows  -  move\n2  -  Map"
+                : (linked ? "Addon: connected" : "Addon: no signal") + "\nWheel, + / -  -  zoom\n1  -  Minimap"
+                    + (Dungeon && !haveRegion ? " (pick it once\n      to see it here too)" : ""))
+                + "\nM  -  other monitor\nH  -  hide this text\nEsc  -  menu";
+            if (t.Length == 0 || mode == Mode.Menu) return;
+            Graphics g = e.Graphics;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.TextRenderingHint = TextRenderingHint.AntiAlias;
+            using (Font f = Theme.Make(17, FontStyle.Regular))
+            using (Brush back = new SolidBrush(Color.FromArgb(225, Theme.Card)))
+            using (Brush bar = new SolidBrush(Theme.Blue))
+            using (Brush ink = new SolidBrush(Theme.Text))
+            {
+                RectangleF tag = new RectangleF(20, 20, 190, 34);
+                using (GraphicsPath p = Theme.Slant(tag))
+                using (Pen edge = new Pen(Theme.Orange, 2)) { g.FillPath(back, p); g.DrawPath(edge, p); }
+                Theme.DrawText(g, "HdR MAP MOD", 16, FontStyle.Bold, Theme.Text, tag, StringAlignment.Center);
+                SizeF z = g.MeasureString(t, f);
+                g.FillRectangle(back, 20, 66, z.Width + 28, z.Height + 20);
+                g.FillRectangle(bar, 20, 66, 4, z.Height + 20);
+                g.DrawString(t, f, ink, 34, 76);
+            }
+        }
+
+        protected override void OnFormClosed(FormClosedEventArgs e)
+        {
+            timer.Stop();
+            live.Stop();
+            if (thumb != IntPtr.Zero) Native.DwmUnregisterThumbnail(thumb);
+            thumb = IntPtr.Zero;
+            base.OnFormClosed(e);
+        }
+
+        void LoadConfig()
+        {
+            try
+            {
+                if (!File.Exists(cfg)) return;
+                string[] a = File.ReadAllText(cfg).Split(';');
+                CultureInfo inv = CultureInfo.InvariantCulture;
+                double r = double.Parse(a[0], inv), t = double.Parse(a[1], inv), s = double.Parse(a[2], inv);
+                int scr = int.Parse(a[3], inv);
+                bool hp = a[4].Trim() == "1";
+                fromRight = r; fromTop = t; side = s; screenIndex = scr; help = hp;
+                haveRegion = side > 0;
+                if (a.Length > 5) zoom = Math.Max(1, Math.Min(8, double.Parse(a[5], inv)));
+            }
+            catch (Exception) { haveRegion = false; }
+        }
+
+        void SaveConfig()
+        {
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(cfg));
+                CultureInfo inv = CultureInfo.InvariantCulture;
+                File.WriteAllText(cfg, string.Join(";", new string[] {
+                    fromRight.ToString("R", inv), fromTop.ToString("R", inv), side.ToString("R", inv),
+                    screenIndex.ToString(inv), help ? "1" : "0", zoom.ToString("R", inv) }));
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+    }
+}

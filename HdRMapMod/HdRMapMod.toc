@@ -1,0 +1,7 @@
+## Interface: 16001
+## Title: |cfff6a24eHdR|r Map Mod
+## Notes: Sends your map position to the HdR Map Mod window on your second monitor.
+## Author: HdR
+## Version: 1.0
+
+HdRMapMod.lua
