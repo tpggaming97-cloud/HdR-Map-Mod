@@ -35,7 +35,7 @@ GetPhysicalScreenSize = function() return 2560, 1440 end
 GetTime = function() return T end
 local inst, open, sub, zone, iid, combat = false, false, "", "Durotar", 36, false
 IsInInstance = function() return inst end
-GetInstanceInfo = function() return 1, 2, 3, 4, 5, 6, 7, iid end
+GetInstanceInfo = function() return "Dungeon " .. iid, 2, 3, 4, 5, 6, 7, iid end
 GetSubZoneText = function() return sub end; GetMinimapZoneText = function() return sub end; GetZoneText = function() return zone end
 GetLocale = function() return "enUS" end
 GetPlayerFacing = function() return 1.5707963 end
@@ -153,4 +153,12 @@ run("leaving", 40); assert(not shown[strip], "awake after a scan")
 SlashCmdList.HDRMAPMOD("world"); run("world", 60); assert(shown[strip], "world mode sleeps"); SlashCmdList.HDRMAPMOD("world"); run("leaving", 40)
 SlashCmdList.HDRMAPMOD("off"); inst = true; strip.scripts.OnEvent(strip, "PLAYER_ENTERING_WORLD"); assert(not shown[strip], "off does not stay off")
 SlashCmdList.HDRMAPMOD("on"); assert(shown[strip], "on does not wake it"); print("sleeps outside dungeons: ok")
+local said, realPrint = {}, print
+print = function(t, ...) if type(t) == "string" and t:find("monitor 2") then said[#said + 1] = t end return realPrint(t, ...) end
+inst = false; run("quiet", 5); said = {}
+iid = 389; inst = true; strip.scripts.OnEvent(strip, "PLAYER_ENTERING_WORLD"); run("quiet", 50)
+assert(#said == 1 and said[1]:find("Dungeon 389") and said[1]:find("live map is up"), "entering is not announced once")
+inst = false; strip.scripts.OnEvent(strip, "PLAYER_ENTERING_WORLD"); run("quiet", 60)
+assert(#said == 2 and said[2]:find("Dungeon 389") and said[2]:find("goes to sleep"), "leaving is not announced once")
+print("says when a dungeon starts and ends: ok"); inst = true
 SlashCmdList.HDRMAPMOD("")

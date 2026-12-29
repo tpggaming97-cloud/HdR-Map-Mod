@@ -800,9 +800,26 @@ local function Sleep()
     strip:Hide()
 end
 
+-- One line in the chat when a dungeon starts and when it ends.
+local GOLD, GREEN, GREY = "|cffffd23c%s|r", "|cff66f27a%s|r", "|cffa6a6ac%s|r"
+local announced        -- name of the dungeon we said we entered
+local function Announce()
+    if state.instance then
+        local name = Plain((GetInstanceInfo()))
+        if type(name) ~= "string" or name == "" or name == announced then return end
+        announced = name
+        Say(GOLD:format(name) .. " - " .. GREEN:format("live map is up on monitor 2. Good luck!"))
+    elseif announced then
+        Say(GOLD:format(announced) .. " - " .. GREY:format(StaysAwake() and "you left, monitor 2 is back to the zone map."
+            or "you left, monitor 2 goes to sleep until the next dungeon."))
+        announced = nil
+    end
+end
+
 local function Update()
     local now = GetTime()
     state.instance = IsInInstance() and true or false
+    Announce()
     if state.instance or scan or StaysAwake() then
         outsideSince = nil
     else
