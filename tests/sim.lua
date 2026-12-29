@@ -3,18 +3,20 @@ bit = bit or { bxor = bit32.bxor }
 issecretvalue = function() return false end
 local dir = arg[1]
 local cols, T, shown = {}, 0, setmetatable({}, { __mode = "k" })
-local bounds = {}
+touched = {}   -- calls that make the game lay out or redraw something
+local function touch(k) touched[k] = (touched[k] or 0) + 1 end
 local made = 0
 local function widget(kind)
   local w = { kind = kind }; shown[w] = true
   return setmetatable(w, { __index = function(_, k)
+    if k == "ClearAllPoints" or k == "SetPoint" or k == "SetSize" or k == "SetScale" or k == "SetTexCoord" then return function() touch(k) end end
     if k == "CreateTexture" or k == "CreateFontString" or k == "CreateMaskTexture" then return function() return widget(k) end end
     if k == "SetColorTexture" then return function(s, r, g, b) s.color = { r, g, b } end end
-    if k == "SetText" then return function(s, t) s.text = t end end
+    if k == "SetText" then return function(s, t) touch(k); s.text = t end end
     if k == "SetTexture" then return function(s, t) s.file = t end end
-    if k == "SetShown" then return function(s, v) shown[s] = v and true or false end end
-    if k == "Show" then return function(s) shown[s] = true end end
-    if k == "Hide" then return function(s) shown[s] = false end end
+    if k == "SetShown" then return function(s, v) touch(k); shown[s] = v and true or false end end
+    if k == "Show" then return function(s) touch(k); shown[s] = true end end
+    if k == "Hide" then return function(s) touch(k); shown[s] = false end end
     if k == "IsShown" then return function(s) return shown[s] end end
     if k == "SetScript" then return function(s, n, f) s.scripts = s.scripts or {}; s.scripts[n] = f end end
     if k == "GetScaledRect" then return function() return 100, 50, 600, 400 end end
@@ -82,15 +84,22 @@ frames.HdRMapModPlan.scripts.OnMouseWheel(nil, -1); run("floor2", 14); open = fa
 -- room by hash: use a real one from the data
 local a = ns.Dungeons[36].areas[1]; local real = ns.Hash
 sub = "Ironclad Cove"; strip.scripts.OnEvent(strip, "CHAT_MSG_ADDON", "HdRMapMod", "36:2:500:400", "PARTY", "Friend-Home")
-run("subzone+friend", 2); run("friend-expired", 260); print("messages", #messages, messages[1])
+run("subzone+friend", 2); open = true; run("subzone+friend", 20); touched = {}
+strip.scripts.OnEvent(strip, "CHAT_MSG_ADDON", "HdRMapMod", "36:2:500:400", "PARTY", "Friend-Home")
+run("subzone+friend", 100)
+for k, n in pairs(touched) do error("flicker: " .. k .. " called " .. n .. " times on an open, unchanged map") end
+print("open dungeon map is left alone: ok"); open = false; run("friend-expired", 260); print("messages", #messages, messages[1])
 iid = 999; sub = ""; open = true; run("battleground", 28); open = false
 inst = false; run("out", 1); SlashCmdList.HDRMAPMOD("scan"); run("scan", 1300)
 -- a fight or a closed map in the middle of a copy must not leave the group hidden
 for _, how in ipairs({ "combat", "close" }) do
-  open = false; run("scan", 2); open = true; run("scan", 6)
+  open = false; run("after", 400); open = true; run("after", 6)
   assert(pin.alpha == 0, how .. ": copy did not start")
   if how == "combat" then combat = true else open, released = false, true end
-  run("scan", 8); assert(pin.alpha == 1, how .. ": pins left hidden"); combat, released, open = false, false, false
+  run("after", 8); assert(pin.alpha == 1, how .. ": pins left hidden"); combat, released, open = false, false, false
 end
 print("pins always come back: ok")
+run("after", 400); open = true; run("after", 20); local before = #alphas; touched = {}; run("after", 100); open = false; run("after", 5); open = true; run("after", 20)
+assert(#alphas == before and not next(touched), "zone map: arrows hidden again")
+print("open zone map is left alone: ok"); open = false
 SlashCmdList.HDRMAPMOD("")

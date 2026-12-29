@@ -23,6 +23,13 @@ local function Clamp(v, max)
     return v
 end
 
+-- Everything below runs 10 times a second. Touching a frame that did not change makes the game lay it out again, and the
+-- map and the mouse cursor flicker: so frames are changed only when something really is different.
+local function SetVisible(region, visible)
+    visible = visible and true or false
+    if region:IsShown() ~= visible then region:SetShown(visible) end
+end
+
 local function Say(text) print("|cfff6a24eHdR Map Mod|r: " .. text) end
 
 -- Strip ---------------------------------------------------------------------------------------------------------------
@@ -97,7 +104,12 @@ local function Send(s)
     Put(sum, 16)
     for i = 1, BLOCKS do
         local k = (i - 1) * 3
-        blocks[i]:SetColorTexture(bits[k + 1], bits[k + 2], bits[k + 3], 1)
+        local r, g, b = bits[k + 1], bits[k + 2], bits[k + 3]
+        local color = r * 4 + g * 2 + b
+        if blocks[i].sent ~= color then
+            blocks[i].sent = color
+            blocks[i]:SetColorTexture(r, g, b, 1)
+        end
     end
 end
 
@@ -327,6 +339,7 @@ end
 
 -- One copy: wait until the map is drawn, hide what should not be in the picture, hold still for 0.4 s.
 local copy = { phase = "idle" }
+local copied = {}      -- [key] = when it was last copied
 
 local function CopyStop()
     if copy.hide and copy.hidden then copy.hide(false) end
@@ -360,6 +373,7 @@ local function CopyStep(now)
         else
             if c.hide then c.hide(false); c.hidden = false end
             c.phase, c.time = "done", now
+            copied[c.key] = now
         end
     end
 end
@@ -381,9 +395,9 @@ end
 
 local hereWanted = false
 local function HideHere(hide)
-    here:SetShown(hereWanted and not hide)
-    hereText:SetShown(hereWanted and not hide)
-    for i, m in ipairs(mates) do m:SetShown(not hide and state.instance and (party[i].class or 0) > 0 or false) end
+    SetVisible(here, hereWanted and not hide)
+    SetVisible(hereText, hereWanted and not hide)
+    for i, m in ipairs(mates) do SetVisible(m, not hide and state.instance and (party[i].class or 0) > 0) end
 end
 
 local function ZoneRect()
@@ -434,6 +448,7 @@ cover:EnableMouseWheel(true)
 cover:SetScript("OnMouseWheel", function(_, delta) Flip(delta > 0 and -1 or 1) end)
 
 -- Over the game's map (box) or, while saving all maps, in the middle of the screen (box = nil).
+local placed = {}
 local function PlacePlan(box)
     local e = UIParent:GetEffectiveScale()
     local w, h
@@ -442,14 +457,15 @@ local function PlacePlan(box)
         w, h = Plain(bw), Plain(bh)
         if not (w and h) or w < 50 or h < 50 then return false end
         w, h = w / e, h / e
-        cover:ClearAllPoints()
-        cover:SetPoint("CENTER", box, "CENTER")
     else
         h = UIParent:GetHeight() * 0.86
         w = (h - BAR) * W / H
-        cover:ClearAllPoints()
-        cover:SetPoint("CENTER", UIParent, "CENTER")
     end
+    local anchor = box or UIParent
+    if placed.anchor == anchor and math.abs(placed.w - w) < 0.5 and math.abs(placed.h - h) < 0.5 then return true end
+    placed.anchor, placed.w, placed.h = anchor, w, h
+    cover:ClearAllPoints()
+    cover:SetPoint("CENTER", anchor, "CENTER")
     cover:SetSize(w, h)
     canvas:SetScale(math.min(w / W, (h - BAR) / H))
     canvas:ClearAllPoints()
@@ -459,10 +475,15 @@ end
 
 local function ShowHere(x, y)
     hereWanted = x ~= nil
-    if x then here:ClearAllPoints(); here:SetPoint("CENTER", marks, "TOPLEFT", x * W, -y * H) end
+    if x and (here.x ~= x or here.y ~= y) then
+        here.x, here.y = x, y
+        here:ClearAllPoints()
+        here:SetPoint("CENTER", marks, "TOPLEFT", x * W, -y * H)
+    end
     for i, m in ipairs(mates) do
         local p = party[i]
-        if (p.class or 0) > 0 then
+        if (p.class or 0) > 0 and (m.x ~= p.x or m.y ~= p.y or m.class ~= p.class) then
+            m.x, m.y, m.class = p.x, p.y, p.class
             -- A room has one spot for everybody in it: spread the dots around it.
             local angle = math.pi * (i / 2 - 0.25)
             local c = p.color
@@ -564,6 +585,7 @@ local function ScanStep(now)
         DrawPage(item[1], item[2])
         ShowHere(nil)
         prevButton:Hide(); nextButton:Hide()
+        barText.now = nil
         barText:SetText("Saving dungeon maps " .. scan.at .. " / " .. #scan.list)
         cover:Show()
         CopyStart(now, "scan" .. scan.at, true, item[1], item[2], CanvasRect, PageLoaded, nil)
@@ -580,10 +602,11 @@ local function UpdateMap(now, dungeon)
     if planned then
         DrawPage(state.map, state.page)
         ShowHere(state.hasPos and state.x or nil, state.y)
-        prevButton:SetShown(#dungeon.pages > 1); nextButton:SetShown(#dungeon.pages > 1)
-        barText:SetText("HdR Map Mod" .. (#dungeon.pages > 1 and "  -  mouse wheel: other floor" or ""))
+        SetVisible(prevButton, #dungeon.pages > 1); SetVisible(nextButton, #dungeon.pages > 1)
+        local text = "HdR Map Mod" .. (#dungeon.pages > 1 and "  -  mouse wheel: other floor" or "")
+        if barText.now ~= text then barText.now = text; barText:SetText(text) end
     end
-    cover:SetShown(planned and true or false)
+    SetVisible(cover, planned)
 
     local key, id
     if planned then key, id = "p" .. state.map .. ":" .. state.page, state.map
@@ -594,9 +617,14 @@ local function UpdateMap(now, dungeon)
         state.capture = false
         return
     end
-    -- An instance without a plan of ours (battlegrounds): copy what the map shows, again every second.
-    if key ~= copy.key or (copy.phase == "done" and key:sub(1, 1) == "i" and now - copy.time >= 0.6) then
-        if planned then CopyStart(now, key, true, id, state.page, CanvasRect, PageLoaded, HideHere)
+    -- A map that was copied a moment ago is not copied (and its arrows not hidden) again.
+    -- An instance without a plan of ours (battlegrounds): copy what the map shows, again every 3 seconds.
+    if key ~= copy.key or (copy.phase == "done" and key:sub(1, 1) == "i" and now - copy.time >= 3) then
+        local last = copied[key]
+        if last and not (state.instance and not planned) and now - last < (planned and 300 or 30) then
+            CopyStop()
+            copy = { phase = "done", key = key, time = now }
+        elseif planned then CopyStart(now, key, true, id, state.page, CanvasRect, PageLoaded, HideHere)
         elseif state.instance then CopyStart(now, key, true, id, 0, BoxRect)
         else CopyStart(now, key, false, id, 0, ZoneRect, nil, HidePlayers) end
     end

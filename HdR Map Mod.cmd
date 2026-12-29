@@ -50,6 +50,9 @@ namespace MinimapMonitor2
         [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
         [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr h);
         [DllImport("user32.dll")] public static extern bool GetClientRect(IntPtr h, out RECT r);
+        [DllImport("user32.dll")] public static extern IntPtr GetDC(IntPtr h);
+        [DllImport("user32.dll")] public static extern int ReleaseDC(IntPtr h, IntPtr dc);
+        [DllImport("gdi32.dll")] public static extern bool BitBlt(IntPtr to, int x, int y, int w, int h, IntPtr from, int fx, int fy, uint rop);
         [DllImport("user32.dll")] public static extern bool ClientToScreen(IntPtr h, ref POINT p);
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetWindowText(IntPtr h, StringBuilder s, int max);
         [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
@@ -513,13 +516,19 @@ namespace MinimapMonitor2
             POINT o; o.X = 0; o.Y = 0;
             if (!Native.ClientToScreen(src, ref o)) return null;
             Bitmap b = new Bitmap(m.Width, m.Height, PixelFormat.Format32bppRgb);
-            try
+            // Copiere simpla (SRCCOPY). Fara CAPTUREBLT, care face cursorul sa clipeasca.
+            bool ok = false;
+            IntPtr screen = Native.GetDC(IntPtr.Zero);
+            using (Graphics g = Graphics.FromImage(b))
             {
-                using (Graphics g = Graphics.FromImage(b))
-                    g.CopyFromScreen(o.X + m.X, o.Y + m.Y, 0, 0, m.Size);
-                return b;
+                IntPtr dc = g.GetHdc();
+                try { ok = Native.BitBlt(dc, 0, 0, m.Width, m.Height, screen, o.X + m.X, o.Y + m.Y, 0x00CC0020); }
+                finally { g.ReleaseHdc(dc); }
             }
-            catch (Exception) { b.Dispose(); return null; }
+            Native.ReleaseDC(IntPtr.Zero, screen);
+            if (ok) return b;
+            b.Dispose();
+            return null;
         }
 
         void LiveTick()
