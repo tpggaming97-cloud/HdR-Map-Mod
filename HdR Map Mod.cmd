@@ -50,6 +50,8 @@ namespace MinimapMonitor2
         [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
         [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr h);
         [DllImport("user32.dll")] public static extern bool GetClientRect(IntPtr h, out RECT r);
+        [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int w, int hh, uint flags);
+        [DllImport("user32.dll")] public static extern bool DestroyIcon(IntPtr h);
         [DllImport("user32.dll")] public static extern IntPtr GetDC(IntPtr h);
         [DllImport("user32.dll")] public static extern int ReleaseDC(IntPtr h, IntPtr dc);
         [DllImport("gdi32.dll")] public static extern bool BitBlt(IntPtr to, int x, int y, int w, int h, IntPtr from, int fx, int fy, uint rop);
@@ -67,8 +69,15 @@ namespace MinimapMonitor2
             // Pixeli reali pe fiecare monitor, chiar daca au scalari diferite in Windows.
             try { Native.SetThreadDpiAwarenessContext(new IntPtr(-4)); }
             catch (EntryPointNotFoundException) { Native.SetProcessDPIAware(); }
-            Application.EnableVisualStyles();
-            Application.Run(new MirrorForm());
+            // Un singur program odata: a doua pornire il aduce in fata pe primul.
+            bool first;
+            using (System.Threading.EventWaitHandle wake = new System.Threading.EventWaitHandle(
+                false, System.Threading.EventResetMode.AutoReset, "HdRMapMod.Open", out first))
+            {
+                if (!first) { wake.Set(); return; }
+                Application.EnableVisualStyles();
+                Application.Run(new MirrorForm(wake));
+            }
         }
     }
 
@@ -145,6 +154,7 @@ namespace MinimapMonitor2
         PageButton hover;
         readonly List<PageButton> home = new List<PageButton>();
         readonly List<PageButton> ask = new List<PageButton>();
+        readonly PageButton autoButton = new PageButton("auto", "", null, new RectangleF(370, 556, 360, 42), Theme.Muted, 18);
         public event EventHandler<ClickedArgs> Clicked;
 
         public MenuView()
@@ -154,9 +164,20 @@ namespace MinimapMonitor2
             BackColor = Theme.Back;
             home.Add(new PageButton("minimap", "MINIMAP", "Always live", new RectangleF(240, 390, 390, 130), Theme.Orange, 44));
             home.Add(new PageButton("map", "MAP", "Zones live, dungeons with bosses", new RectangleF(650, 390, 390, 130), Theme.Blue, 44));
-            home.Add(new PageButton("close", "CLOSE", null, new RectangleF(560, 556, 160, 42), Theme.Muted, 18));
+            home.Add(autoButton);
+            home.Add(new PageButton("close", "CLOSE", null, new RectangleF(750, 556, 160, 42), Theme.Muted, 18));
             ask.Add(new PageButton("yes", "YES", null, new RectangleF(400, 400, 230, 84), Theme.Orange, 34));
             ask.Add(new PageButton("no", "NO", null, new RectangleF(650, 400, 230, 84), Theme.Blue, 34));
+        }
+
+        public bool Auto
+        {
+            set
+            {
+                autoButton.Label = value ? "AUTO IN DUNGEONS: ON" : "AUTO IN DUNGEONS: OFF";
+                autoButton.Accent = value ? Theme.Gold : Theme.Muted;
+                Invalidate();
+            }
         }
 
         public bool Confirm
@@ -227,7 +248,7 @@ namespace MinimapMonitor2
             foreach (PageButton b in confirm ? ask : home) DrawButton(g, b, b == hover);
 
             string foot = confirm ? "Y / Enter = Yes     N / Esc = No"
-                : (note.Length > 0 ? note.Replace("\n", " ") : "1 = Minimap     2 = Map     M = other monitor     Esc = close");
+                : (note.Length > 0 ? note.Replace("\n", " ") : "1 = Minimap     2 = Map     A = auto     M = other monitor     Esc = close");
             Theme.DrawText(g, foot, 17, FontStyle.Regular, !confirm && note.Length > 0 ? Theme.Orange : Theme.Muted,
                 new RectangleF(160, 622, 960, 40), StringAlignment.Center);
         }
@@ -448,8 +469,17 @@ namespace MinimapMonitor2
         bool Live { get { return Inside && linked && (link.Big || mapImage == null) && link.LiveRect.Width >= 60 && link.LiveRect.Height >= 60; } }
         bool Mirror { get { return mode == Mode.Minimap || Dungeon; } }
 
-        public MirrorForm()
+        // Modul automat: ascuns langa ceas, apare in dungeon si se ascunde la iesire.
+        readonly System.Threading.EventWaitHandle wake;
+        readonly NotifyIcon tray = new NotifyIcon();
+        readonly ToolStripMenuItem autoItem = new ToolStripMenuItem("Auto in dungeons");
+        bool auto, inDungeon, allowShow = true, quiet, begun;
+        int autoCount, peekWait;
+        IntPtr iconHandle = IntPtr.Zero;
+
+        public MirrorForm(System.Threading.EventWaitHandle wakeUp)
         {
+            wake = wakeUp;
             Text = "HdR Map Mod";
             FormBorderStyle = FormBorderStyle.None;
             StartPosition = FormStartPosition.Manual;
@@ -460,6 +490,8 @@ namespace MinimapMonitor2
             MinimumSize = new Size(240, 160);
             LoadConfig();
             BuildMenu();
+            BuildTray();
+            allowShow = !auto;
             timer.Interval = 250;
             timer.Tick += delegate { Tick(); };
             live.Interval = 30;
@@ -469,10 +501,116 @@ namespace MinimapMonitor2
         protected override void OnShown(EventArgs e)
         {
             base.OnShown(e);
+            Begin();
+        }
+
+        // Cu modul automat pornit, programul incepe ascuns.
+        protected override void SetVisibleCore(bool value)
+        {
+            if (value && !allowShow)
+            {
+                if (!IsHandleCreated) CreateHandle();
+                BeginInvoke(new MethodInvoker(Begin));
+                value = false;
+            }
+            base.SetVisibleCore(value);
+        }
+
+        // In dungeon fereastra apare fara sa ia mouse-ul sau tastele de la joc.
+        protected override bool ShowWithoutActivation { get { return quiet; } }
+
+        void Begin()
+        {
+            if (begun) return;
+            begun = true;
+            tray.Visible = true;
             Tick();
             if (!placed) PlaceOn(PickScreen());
             timer.Start();
             live.Start();
+            if (auto) TrayTip();
+        }
+
+        void BuildTray()
+        {
+            using (Bitmap b = new Bitmap(32, 32))
+            {
+                using (Graphics g = Graphics.FromImage(b))
+                using (Brush back = new SolidBrush(Theme.DeepBlue))
+                using (Brush dot = new SolidBrush(Theme.Orange))
+                {
+                    g.SmoothingMode = SmoothingMode.AntiAlias;
+                    g.FillEllipse(back, 1, 1, 30, 30);
+                    g.FillPolygon(dot, new PointF[] { new PointF(16, 5), new PointF(24, 25), new PointF(16, 20), new PointF(8, 25) });
+                }
+                IntPtr h = b.GetHicon();
+                using (Icon t = Icon.FromHandle(h)) tray.Icon = (Icon)t.Clone();
+                Icon = tray.Icon;
+                // Clone pastreaza aceeasi imagine, deci handle-ul ramane pana la inchidere.
+                iconHandle = h;
+            }
+            tray.Text = "HdR Map Mod";
+            ContextMenuStrip m = new ContextMenuStrip();
+            m.Items.Add("Open", null, delegate { OpenByHand(); });
+            autoItem.Click += delegate { SetAuto(!auto); };
+            m.Items.Add(autoItem);
+            m.Items.Add("Exit", null, delegate { Close(); });
+            tray.ContextMenuStrip = m;
+            tray.DoubleClick += delegate { OpenByHand(); };
+            autoItem.Checked = auto;
+            menu.Auto = auto;
+        }
+
+        void TrayTip()
+        {
+            tray.ShowBalloonTip(4000, "HdR Map Mod", "Waiting for a dungeon. Double-click this icon to open.", ToolTipIcon.None);
+        }
+
+        void OpenByHand()
+        {
+            allowShow = true;
+            Show();
+            Activate();
+        }
+
+        void HideAway()
+        {
+            SetMode(Mode.Menu);
+            Hide();
+        }
+
+        void SetAuto(bool on)
+        {
+            auto = on;
+            autoItem.Checked = on;
+            menu.Auto = on;
+            inDungeon = false; autoCount = 0;
+            SaveConfig();
+            if (on) { HideAway(); TrayTip(); }
+            else OpenByHand();
+        }
+
+        // Doua citiri la fel, ca o citire ratata sa nu inchida harta.
+        void AutoStep(Link l)
+        {
+            if (!auto || l == null || l.Scan >= 0) return;
+            if (l.InInstance == inDungeon) { autoCount = 0; return; }
+            if (++autoCount < 2) return;
+            autoCount = 0;
+            inDungeon = l.InInstance;
+            if (!inDungeon) { HideAway(); return; }
+            quiet = true;
+            try
+            {
+                SetMode(Mode.Map);
+                allowShow = true;
+                Show();
+                // Deasupra celorlalte ferestre de pe monitorul 2, dar fara sa devina activa.
+                Native.SetWindowPos(Handle, new IntPtr(-1), 0, 0, 0, 0, 0x13);
+                Native.SetWindowPos(Handle, new IntPtr(-2), 0, 0, 0, 0, 0x13);
+                UpdateThumb();
+            }
+            finally { quiet = false; }
         }
 
         void BuildMenu()
@@ -482,6 +620,7 @@ namespace MinimapMonitor2
             {
                 if (e.Id == "minimap") SetMode(Mode.Minimap);
                 else if (e.Id == "map") SetMode(Mode.Map);
+                else if (e.Id == "auto") SetAuto(!auto);
                 else if (e.Id == "close") menu.Confirm = true;
                 else if (e.Id == "yes") Close();
                 else menu.Confirm = false;
@@ -495,7 +634,7 @@ namespace MinimapMonitor2
             mode = m;
             menu.Confirm = false;
             menu.Visible = m == Mode.Menu;
-            if (m != Mode.Menu) Focus();
+            if (m != Mode.Menu && !quiet) Focus();
             if (placed) PlaceOn(PickScreen());
             Tick();
             UpdateThumb();
@@ -504,7 +643,12 @@ namespace MinimapMonitor2
 
         void Tick()
         {
-            if (src != IntPtr.Zero && !Native.IsWindow(src)) Detach();
+            if (wake.WaitOne(0)) OpenByHand();
+            if (src != IntPtr.Zero && !Native.IsWindow(src))
+            {
+                Detach();
+                if (auto && inDungeon) { inDungeon = false; HideAway(); }
+            }
             if (src == IntPtr.Zero)
             {
                 IntPtr found = FindGame(Handle);
@@ -547,8 +691,18 @@ namespace MinimapMonitor2
 
         void LiveTick()
         {
-            if (mode != Mode.Map || src == IntPtr.Zero || Native.IsIconic(src)) return;
-            ReadLink();
+            if (src == IntPtr.Zero || Native.IsIconic(src)) return;
+            if (mode != Mode.Map)
+            {
+                // Aici ne intereseaza doar daca ai intrat intr-un dungeon: de doua ori pe secunda ajunge.
+                if (!auto || ++peekWait < 16) return;
+                peekWait = 0;
+                AutoStep(PeekLink());
+                return;
+            }
+            Link seen = ReadLink();
+            AutoStep(seen);
+            if (mode != Mode.Map) return;
             bool now = (DateTime.UtcNow - linkTime).TotalSeconds < 3;
             if (now != linked) { linked = now; UpdateThumb(); Invalidate(); }
             if (link != null && link.HasPos && !Dungeon) MoveArrow();
@@ -558,15 +712,16 @@ namespace MinimapMonitor2
             if (old != faded) { faded = old; Invalidate(); }
         }
 
-        void ReadLink()
+        Link PeekLink()
         {
-            Link l;
             using (Bitmap b = Grab(new Rectangle(0, 0, Link.Block * Link.Blocks, 1)))
-            {
-                if (b == null) return;
-                l = Link.Read(b);
-            }
-            if (l == null) return;
+                return b == null ? null : Link.Read(b);
+        }
+
+        Link ReadLink()
+        {
+            Link l = PeekLink();
+            if (l == null) return null;
             bool wasDungeon = Dungeon, wasLive = Live;
             Link old = link;
             link = l; linkTime = DateTime.UtcNow;
@@ -577,6 +732,7 @@ namespace MinimapMonitor2
             if (old == null || old.LiveRect != l.LiveRect) { DropFit(); UpdateThumb(); Invalidate(); }
             if (Dungeon != wasDungeon || Live != wasLive) { DropFit(); UpdateThumb(); Invalidate(); }
             CopyMap(l);
+            return l;
         }
 
         // Harta deschisa in joc e copiata o data, apoi salvata doar daca era inca deschisa dupa copiere.
@@ -1088,6 +1244,7 @@ namespace MinimapMonitor2
                 screenIndex = (PickScreen() + 1) % Screen.AllScreens.Length;
                 SaveConfig(); PlaceOn(screenIndex); return true;
             }
+            if (k == Keys.A && mode == Mode.Menu) { SetAuto(!auto); return true; }
             if (mode == Mode.Menu) return base.ProcessCmdKey(ref msg, k);
             switch (k)
             {
@@ -1146,6 +1303,9 @@ namespace MinimapMonitor2
         {
             timer.Stop();
             live.Stop();
+            tray.Visible = false;
+            tray.Dispose();
+            if (iconHandle != IntPtr.Zero) Native.DestroyIcon(iconHandle);
             if (thumb != IntPtr.Zero) Native.DwmUnregisterThumbnail(thumb);
             thumb = IntPtr.Zero;
             base.OnFormClosed(e);
@@ -1164,6 +1324,7 @@ namespace MinimapMonitor2
                 fromRight = r; fromTop = t; side = s; screenIndex = scr; help = hp;
                 haveRegion = side > 0;
                 if (a.Length > 5) zoom = Math.Max(1, Math.Min(8, double.Parse(a[5], inv)));
+                if (a.Length > 11) auto = a[11].Trim() == "1";
                 if (a.Length > 10)
                 {
                     winX = double.Parse(a[7], inv); winY = double.Parse(a[8], inv);
@@ -1183,7 +1344,7 @@ namespace MinimapMonitor2
                 File.WriteAllText(cfg, string.Join(";", new string[] {
                     fromRight.ToString("R", inv), fromTop.ToString("R", inv), side.ToString("R", inv),
                     screenIndex.ToString(inv), help ? "1" : "0", zoom.ToString("R", inv),
-                    mapFull ? "1" : "0", winX.ToString("R", inv), winY.ToString("R", inv), winW.ToString("R", inv), winH.ToString("R", inv) }));
+                    mapFull ? "1" : "0", winX.ToString("R", inv), winY.ToString("R", inv), winW.ToString("R", inv), winH.ToString("R", inv), auto ? "1" : "0" }));
             }
             catch (IOException) { }
             catch (UnauthorizedAccessException) { }

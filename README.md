@@ -34,11 +34,16 @@ Minimapul și harta din World of Warcraft: Forever, live pe al doilea monitor.
 | `PageUp` / `PageDown` | Alt etaj, în dungeon |
 | `M` | Alt monitor |
 | `H` | Ascunde textul |
+| `A` | În meniu: pornește sau oprește modul automat |
 | `Esc` | Meniu, apoi închidere |
 
 Harta se redimensionează trăgând de margini sau colțuri. Când e fereastră, o muți trăgând de interior. Mărimea și locul se salvează.
 
 În joc: `M` în dungeon arată planul cu bossii (rotița schimbă etajul). Comenzi: `/hdrmap`, `/hdrmap scan`, `/hdrmap on`, `/hdrmap off`.
+
+## Modul automat
+
+Cu **AUTO IN DUNGEONS** pornit, programul stă ascuns lângă ceas, apare singur pe harta live când intri într-un dungeon, raid sau battleground și se ascunde la ieșire. Dublu click pe iconiță (sau pornirea lui încă o dată) îl deschide. Programul trebuie pornit o dată; addonul nu poate porni programe.
 
 ## Cum funcționează
 
