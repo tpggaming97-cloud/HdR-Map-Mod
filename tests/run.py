@@ -1,0 +1,22 @@
+"""Decodes the strip exactly as the window does. usage: python3 run.py"""
+import subprocess, os
+here = os.path.dirname(os.path.abspath(__file__))
+o = subprocess.run(['texlua', here + '/sim.lua', here + '/../HdRMapMod'], capture_output=True, text=True)
+print(o.stderr[-1500:]); last = None; pages = set(); prev = None
+for L in o.stdout.splitlines():
+    tag, _, b = L.partition('\t')
+    if len(b) != 192 or set(b) - set('01'): print(L[:300]); continue
+    pos = 0
+    def g(n):
+        global pos
+        v = int(b[pos:pos+n], 2); pos += n; return v
+    w = [int(b[i*16:i*16+16], 2) for i in range(12)]; s = 7
+    for v in w[:11]: s = (s * 31 + v) % 65536
+    assert s == w[11] and g(12) == 0xA5C and g(4) == 2
+    f = g(8); r = dict(fl=f, map=g(16), page=g(5), x=round(g(16)/65535, 4), y=round(g(16)/65535, 4), face=g(10), shown=g(16), sp=g(5), rect=(g(13), g(13), g(13), g(13)), seq=g(8))
+    if tag == 'scan':
+        if f & 4: assert f & 32 and f & 64; pages.add((r['shown'], r['sp']))
+        continue
+    if (tag, r) != last: print(tag, r)
+    last = (tag, r)
+print('pages saved by scan:', len(pages))

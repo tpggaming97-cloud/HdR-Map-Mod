@@ -1,7 +1,8 @@
 ## Interface: 16001
 ## Title: |cfff6a24eHdR|r Map Mod
-## Notes: Sends your map position to the HdR Map Mod window on your second monitor.
+## Notes: Dungeon maps with bosses on M, and your position for the HdR Map Mod window on your second monitor.
 ## Author: HdR
-## Version: 1.0
+## Version: 2.0
 
+Dungeons.lua
 HdRMapMod.lua

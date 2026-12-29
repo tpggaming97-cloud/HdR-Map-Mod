@@ -150,7 +150,7 @@ namespace MinimapMonitor2
                 ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
             BackColor = Theme.Back;
             home.Add(new PageButton("minimap", "MINIMAP", "Always live", new RectangleF(240, 390, 390, 130), Theme.Orange, 44));
-            home.Add(new PageButton("map", "MAP", "Your position live, map can stay closed", new RectangleF(650, 390, 390, 130), Theme.Blue, 44));
+            home.Add(new PageButton("map", "MAP", "Zones live, dungeons with bosses", new RectangleF(650, 390, 390, 130), Theme.Blue, 44));
             home.Add(new PageButton("close", "CLOSE", null, new RectangleF(560, 556, 160, 42), Theme.Muted, 18));
             ask.Add(new PageButton("yes", "YES", null, new RectangleF(400, 400, 230, 84), Theme.Orange, 34));
             ask.Add(new PageButton("no", "NO", null, new RectangleF(650, 400, 230, 84), Theme.Blue, 34));
@@ -341,9 +341,10 @@ namespace MinimapMonitor2
     // Ce trimite addonul prin linia de pixeli din coltul stanga-sus al jocului.
     public class Link
     {
-        public const int Block = 3, Blocks = 59;
-        public bool HasPos, InInstance, Capture, HasFacing;
-        public int Map, Shown, Seq;
+        public const int Block = 3, Blocks = 64;
+        public bool HasPos, InInstance, Capture, HasFacing, ShownInstance;
+        public int Map, Page, Shown, ShownPage, Seq;
+        public int Scan = -1;         // procente, cat timp se salveaza toate dungeon-urile
         public double X, Y, Facing;   // X, Y: 0..1; Facing: grade, spre stanga fata de nord
         public Rectangle Rect;
         int[] w; int pos;
@@ -355,26 +356,30 @@ namespace MinimapMonitor2
             return v;
         }
 
-        public string Key { get { return (InInstance ? "i" : "m") + Map; } }
+        public static string KeyOf(bool instance, int map, int page) { return instance ? "i" + map + "-" + page : "m" + map; }
+        public string ShownKey { get { return KeyOf(ShownInstance, Shown, ShownPage); } }
 
         public static Link Read(Bitmap b)
         {
-            int[] w = new int[11];
-            for (int i = 0; i < 176; i++)
+            int[] w = new int[12];
+            for (int i = 0; i < 192; i++)
             {
                 Color c = b.GetPixel((i / 3) * Block + 1, 1);
                 int v = i % 3 == 0 ? c.R : (i % 3 == 1 ? c.G : c.B);
                 if (v >= 128) w[i / 16] |= 1 << (15 - i % 16);
             }
             int sum = 7;
-            for (int i = 0; i < 10; i++) sum = (sum * 31 + w[i]) & 0xFFFF;
-            if (sum != w[10]) return null;
+            for (int i = 0; i < 11; i++) sum = (sum * 31 + w[i]) & 0xFFFF;
+            if (sum != w[11]) return null;
             Link l = new Link(); l.w = w;
-            if (l.Get(12) != 0xA5C || l.Get(4) != 1) return null;
+            if (l.Get(12) != 0xA5C || l.Get(4) != 2) return null;
             int f = l.Get(8);
             l.HasPos = (f & 1) != 0; l.InInstance = (f & 2) != 0; l.Capture = (f & 4) != 0; l.HasFacing = (f & 8) != 0;
-            l.Map = l.Get(16); l.X = l.Get(16) / 65535.0; l.Y = l.Get(16) / 65535.0;
-            l.Facing = l.Get(10) * 360.0 / 1024; l.Shown = l.Get(16);
+            l.ShownInstance = (f & 32) != 0;
+            l.Map = l.Get(16); l.Page = l.Get(5); l.X = l.Get(16) / 65535.0; l.Y = l.Get(16) / 65535.0;
+            int turn = l.Get(10); l.Facing = turn * 360.0 / 1024;
+            if ((f & 64) != 0) { l.Scan = turn; l.HasFacing = false; }
+            l.Shown = l.Get(16); l.ShownPage = l.Get(5);
             int x = l.Get(13), y = l.Get(13), ww = l.Get(13), hh = l.Get(13);
             l.Rect = new Rectangle(x, y, ww, hh); l.Seq = l.Get(8);
             return l;
@@ -403,6 +408,7 @@ namespace MinimapMonitor2
         int copiedSeq = -1, pendingSeq = -1;
         Bitmap pending; DateTime pendingTime; string pendingKey;
         string mapKey = "";
+        int viewPage;              // etajul ales cu PageUp / PageDown; 0 = cel trimis de addon
         Bitmap mapImage, mapFit;   // harta salvata si varianta la marimea monitorului
         double zoom = 1, ax, ay, facing;
         bool arrow;
@@ -528,8 +534,12 @@ namespace MinimapMonitor2
             }
             if (l == null) return;
             bool wasDungeon = Dungeon;
+            Link old = link;
             link = l; linkTime = DateTime.UtcNow;
-            if (l.Map != 0 && l.Key != mapKey) { mapKey = l.Key; arrow = false; LoadMapImage(); }
+            if (old == null || old.InInstance != l.InInstance || old.Map != l.Map || old.Page != l.Page) viewPage = 0;
+            string key = Link.KeyOf(l.InInstance, l.Map, viewPage > 0 ? viewPage : l.Page);
+            if (l.Map != 0 && key != mapKey) { mapKey = key; arrow = false; LoadMapImage(); }
+            if (old == null || old.Scan != l.Scan || (l.InInstance && (old.HasPos != l.HasPos || old.X != l.X || old.Y != l.Y))) Invalidate();
             if (Dungeon != wasDungeon) { DropFit(); UpdateThumb(); Invalidate(); }
             CopyMap(l);
         }
@@ -559,7 +569,17 @@ namespace MinimapMonitor2
             DropPending();
             pending = Grab(m);
             pendingSeq = l.Seq; pendingTime = DateTime.UtcNow;
-            pendingKey = (l.InInstance ? "i" : "m") + l.Shown;
+            pendingKey = l.ShownKey;
+        }
+
+        void FlipPage(int by)
+        {
+            if (!Dungeon) return;
+            int page = (viewPage > 0 ? viewPage : link.Page) + by;
+            if (page < 1 || !File.Exists(Path.Combine(MapDir, Link.KeyOf(true, link.Map, page) + ".png"))) return;
+            viewPage = page;
+            mapKey = Link.KeyOf(true, link.Map, page);
+            LoadMapImage();
         }
 
         void DropPending() { if (pending != null) { pending.Dispose(); pending = null; } }
@@ -621,10 +641,12 @@ namespace MinimapMonitor2
         void DrawMap(Graphics g)
         {
             Rectangle area = MapArea();
-            if (mapImage == null)
+            bool scanning = linked && link != null && link.Scan >= 0;
+            if (mapImage == null || scanning)
             {
-                string m = !linked ? "Waiting for the HdR Map Mod addon..."
-                    : (Dungeon ? "Open the map (M) once in this dungeon.\nIt will stay here."
+                string m = scanning ? "Saving dungeon maps: " + link.Scan + "%\nDo not cover the game window."
+                    : !linked ? "Waiting for the HdR Map Mod addon..."
+                    : (Dungeon ? "This dungeon map is not saved yet.\nOpen the map (M) here,\nor type /hdrmap scan once in a city."
                                : "Open the map (M) once in this zone.\nIt will stay here, with you on it.");
                 g.TextRenderingHint = TextRenderingHint.AntiAlias;
                 Theme.DrawText(g, m, Math.Max(13f, Math.Min(34f, area.Width / 24f)), FontStyle.Bold, Theme.Orange, area, StringAlignment.Center);
@@ -656,7 +678,19 @@ namespace MinimapMonitor2
                 g.InterpolationMode = InterpolationMode.Bilinear;
                 g.DrawImage(mapImage, to, from, GraphicsUnit.Pixel);
             }
-            if (Dungeon || !arrow) return;
+            if (Dungeon)
+            {
+                // In dungeon jocul da doar numele camerei: cerc in mijlocul ei, nu pozitie exacta.
+                if (!link.HasPos || (viewPage > 0 && viewPage != link.Page)) return;
+                float cx = (float)(left + link.X * w), cy = (float)(top + link.Y * h), rad = Math.Max(16f, (float)h / 28f);
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                g.TextRenderingHint = TextRenderingHint.AntiAlias;
+                using (Brush glow = new SolidBrush(Color.FromArgb(90, Theme.Blue))) g.FillEllipse(glow, cx - rad, cy - rad, rad * 2, rad * 2);
+                using (Pen ring = new Pen(Theme.Blue, 3)) g.DrawEllipse(ring, cx - rad, cy - rad, rad * 2, rad * 2);
+                Theme.DrawText(g, "YOU", rad * 0.7f, FontStyle.Bold, Color.White, new RectangleF(cx - rad * 2, cy - rad, rad * 4, rad * 2), StringAlignment.Center);
+                return;
+            }
+            if (!arrow) return;
             GraphicsState st = g.Save();
             g.SmoothingMode = SmoothingMode.AntiAlias;
             g.TranslateTransform((float)(left + ax * w), (float)(top + ay * h));
@@ -968,6 +1002,8 @@ namespace MinimapMonitor2
             {
                 case Keys.S: StartSelect(); return true;
                 case Keys.R: ToggleFull(); return true;
+                case Keys.PageUp: FlipPage(-1); return true;
+                case Keys.PageDown: FlipPage(1); return true;
                 case Keys.H: help = !help; SaveConfig(); Invalidate(); return true;
                 case Keys.Left: Nudge(-1, 0, 0); return true;
                 case Keys.Right: Nudge(1, 0, 0); return true;
@@ -991,8 +1027,8 @@ namespace MinimapMonitor2
             // Intr-o fereastra mica textul ar acoperi harta.
             if (help && ClientSize.Width >= 800 && ClientSize.Height >= 450 && mode != Mode.Menu) t += (t.Length > 0 ? "\n\n" : "") + (mode == Mode.Minimap
                 ? "S  -  select minimap\nWheel, + / -  -  zoom\nArrows  -  move\n2  -  Map"
-                : (linked ? "Addon: connected" : "Addon: no signal") + "\nWheel, + / -  -  zoom\nDrag edges  -  resize\nR / double-click  -  " + (mapFull ? "window" : "full screen")
-                    + (mapFull ? "" : "\nDrag inside  -  move") + "\n1  -  Minimap"
+                : (linked ? "Addon: connected" : "Addon: no signal (needs version 2)") + "\nWheel, + / -  -  zoom\nDrag edges  -  resize\nR / double-click  -  " + (mapFull ? "window" : "full screen")
+                    + (mapFull ? "" : "\nDrag inside  -  move") + (Dungeon ? "\nPageUp / PageDown  -  floor" : "") + "\n1  -  Minimap"
                     + (Dungeon && !haveRegion ? " (pick it once\n      to see it here too)" : ""))
                 + "\nM  -  other monitor\nH  -  hide this text\nEsc  -  menu";
             if (t.Length == 0 || mode == Mode.Menu) return;

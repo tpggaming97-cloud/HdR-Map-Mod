@@ -1,37 +1,14 @@
--- HdR Map Mod: draws a strip of 59 x 3 px blocks in the top-left corner of the game.
--- The HdR Map Mod window reads that strip from the screen. Nothing else leaves the game.
--- Outdoors it sends the position the game gives to addons. In instances the game gives none, and none is sent.
+-- HdR Map Mod
+-- 1. Draws a strip of 64 x 3 px blocks in the top-left corner of the game. The HdR Map Mod window reads it from the
+--    screen. Nothing else leaves the game.
+-- 2. Inside a dungeon, M shows the dungeon's floor plan with its bosses (Dungeons.lua).
+-- Outdoors it sends the position the game gives to addons. In instances the game gives none: there it only knows the
+-- room, from the area name the game shows, and marks the middle of that room.
 
-local BLOCK, BLOCKS = 3, 59
+local _, ns = ...
+local BLOCK, BLOCKS = 3, 64
 local INTERVAL = 0.1          -- 10 updates per second
-
-local frame = CreateFrame("Frame", "HdRMapModFrame")
-frame:SetFrameStrata("TOOLTIP")
-frame:SetFrameLevel(9000)
-frame:EnableMouse(false)
-
-local blocks = {}
-for i = 1, BLOCKS do
-    local t = frame:CreateTexture(nil, "OVERLAY")
-    if t.SetSnapToPixelGrid then
-        t:SetSnapToPixelGrid(false)
-        t:SetTexelSnappingBias(0)
-    end
-    t:SetSize(BLOCK, BLOCK)
-    t:SetPoint("TOPLEFT", frame, "TOPLEFT", (i - 1) * BLOCK, 0)
-    blocks[i] = t
-end
-
-local screenH = 768
-local function Layout()
-    local _, h = GetPhysicalScreenSize()
-    if not h or h <= 0 then return end
-    screenH = h
-    frame:SetScale(768 / h)   -- 1 unit = 1 real pixel
-    frame:SetSize(BLOCKS * BLOCK, BLOCK)
-    frame:ClearAllPoints()
-    frame:SetPoint("TOPLEFT", nil, "TOPLEFT", 0, 0)
-end
+local W, H = 1002, 668        -- canvas of a floor plan
 
 -- Values the game marks as secret are treated as missing.
 local function Plain(v)
@@ -45,6 +22,38 @@ local function Clamp(v, max)
     return v
 end
 
+local function Say(text) print("|cfff6a24eHdR Map Mod|r: " .. text) end
+
+-- Strip ---------------------------------------------------------------------------------------------------------------
+
+local strip = CreateFrame("Frame", "HdRMapModFrame")
+strip:SetFrameStrata("TOOLTIP")
+strip:SetFrameLevel(9000)
+strip:EnableMouse(false)
+
+local blocks = {}
+for i = 1, BLOCKS do
+    local t = strip:CreateTexture(nil, "OVERLAY")
+    if t.SetSnapToPixelGrid then
+        t:SetSnapToPixelGrid(false)
+        t:SetTexelSnappingBias(0)
+    end
+    t:SetSize(BLOCK, BLOCK)
+    t:SetPoint("TOPLEFT", strip, "TOPLEFT", (i - 1) * BLOCK, 0)
+    blocks[i] = t
+end
+
+local screenH = 768
+local function Layout()
+    local _, h = GetPhysicalScreenSize()
+    if not h or h <= 0 then return end
+    screenH = h
+    strip:SetScale(768 / h)   -- 1 unit = 1 real pixel
+    strip:SetSize(BLOCKS * BLOCK, BLOCK)
+    strip:ClearAllPoints()
+    strip:SetPoint("TOPLEFT", nil, "TOPLEFT", 0, 0)
+end
+
 -- Bits, most significant first.
 local bits, count = {}, 0
 local function Put(value, n)
@@ -54,25 +63,29 @@ local function Put(value, n)
     end
 end
 
+local state = { seq = 0, page = 0 }
+
 local function Send(s)
     count = 0
-    Put(0xA5C, 12); Put(1, 4)
-    Put((s.hasPos and 1 or 0) + (s.instance and 2 or 0) + (s.capture and 4 or 0) + (s.facing and 8 or 0), 8)
-    Put(s.map or 0, 16)
+    Put(0xA5C, 12); Put(2, 4)
+    Put((s.hasPos and 1 or 0) + (s.instance and 2 or 0) + (s.capture and 4 or 0) + (s.facing and 8 or 0)
+        + (s.instance and s.hasPos and 16 or 0) + (s.shownInstance and 32 or 0) + (s.scan and 64 or 0), 8)
+    Put(s.map or 0, 16); Put(s.instance and s.page or 0, 5)
     Put(Clamp((s.x or 0) * 65535, 65535), 16)
     Put(Clamp((s.y or 0) * 65535, 65535), 16)
-    Put(Clamp((s.facing or 0) / (2 * math.pi) * 1024, 65535) % 1024, 10)
-    Put(s.shown or 0, 16)
+    -- While all maps are being saved, the facing field carries the progress in percent.
+    Put(s.scan or Clamp((s.facing or 0) / (2 * math.pi) * 1024, 65535) % 1024, 10)
+    Put(s.shown or 0, 16); Put(s.shownPage or 0, 5)
     Put(s.left or 0, 13); Put(s.top or 0, 13); Put(s.width or 0, 13); Put(s.height or 0, 13)
     Put(s.seq % 256, 8)
-    while count < 160 do Put(0, 1) end
+    while count < 176 do Put(0, 1) end
     local sum = 7
-    for w = 0, 9 do
+    for w = 0, 10 do
         local v = 0
         for i = 1, 16 do v = v * 2 + bits[w * 16 + i] end
         sum = (sum * 31 + v) % 65536
     end
-    Put(sum, 16); Put(0, 1)
+    Put(sum, 16)
     for i = 1, BLOCKS do
         local k = (i - 1) * 3
         blocks[i]:SetColorTexture(bits[k + 1], bits[k + 2], bits[k + 3], 1)
@@ -88,11 +101,256 @@ local function PixelRect(f)
     return l * k, screenH - (b + h) * k, w * k, h * k
 end
 
--- Your own arrow is hidden for half a second while the zone map is copied, so no old arrow stays in the picture.
-local hidden = false
-local function HidePlayer(hide)
-    if hide == hidden then return end
-    hidden = hide
+-- Floor plan ----------------------------------------------------------------------------------------------------------
+
+local cover = CreateFrame("Frame", "HdRMapModPlan", UIParent)
+cover:SetFrameStrata("FULLSCREEN_DIALOG")
+cover:EnableMouse(true)
+cover:Hide()
+local back = cover:CreateTexture(nil, "BACKGROUND")
+back:SetAllPoints()
+back:SetColorTexture(0.07, 0.07, 0.08, 1)
+
+local canvas = CreateFrame("Frame", nil, cover)
+canvas:SetSize(W, H)
+canvas:SetClipsChildren(true)
+local paper = canvas:CreateTexture(nil, "BACKGROUND")
+paper:SetAllPoints()
+paper:SetColorTexture(0.1, 0.1, 0.11, 1)
+local art = CreateFrame("Frame", nil, canvas)
+art:SetAllPoints()
+local marks = CreateFrame("Frame", nil, canvas)
+marks:SetAllPoints()
+marks:SetFrameLevel(art:GetFrameLevel() + 5)
+
+local function Text(parent, size)
+    local t = parent:CreateFontString(nil, "OVERLAY")
+    t:SetFont(STANDARD_TEXT_FONT, size, "OUTLINE")
+    return t
+end
+
+local function Disc(parent, size, r, g, b, layer)
+    local t = parent:CreateTexture(nil, layer or "ARTWORK")
+    t:SetSize(size, size)
+    t:SetColorTexture(r, g, b, 1)
+    local mask = parent:CreateMaskTexture()
+    mask:SetTexture("Interface\\CharacterFrame\\TempPortraitAlphaMask", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+    mask:SetAllPoints(t)
+    t:AddMaskTexture(mask)
+    return t
+end
+
+local title = Text(marks, 18)
+title:SetPoint("TOPLEFT", 10, -8)
+title:SetTextColor(1, 0.82, 0.24)
+
+local tiles, pins, doors = {}, {}, {}
+local function Tile(i)
+    tiles[i] = tiles[i] or art:CreateTexture(nil, "ARTWORK")
+    tiles[i]:ClearAllPoints()
+    return tiles[i]
+end
+
+local function Pin(i)
+    local p = pins[i]
+    if not p then
+        p = { Disc(marks, 26, 0.05, 0.05, 0.06, "BORDER"), Disc(marks, 22, 0.965, 0.635, 0.306), Text(marks, 13), Text(marks, 14) }
+        p[3]:SetTextColor(1, 1, 1)
+        pins[i] = p
+    end
+    return p
+end
+
+-- "You are in this room" ring, only in the game; the window draws its own.
+local here = Disc(marks, 30, 0.26, 0.82, 0.965, "BORDER")
+here:SetAlpha(0.6)
+local hereText = Text(marks, 13)
+hereText:SetText("YOU")
+hereText:SetPoint("CENTER", here)
+hereText:SetTextColor(1, 1, 1)
+
+local drawn            -- "iid:page" now on the canvas
+local used = 0
+local function DrawPage(iid, page)
+    local key = iid .. ":" .. page
+    if drawn == key then return end
+    drawn = key
+    local dungeon = ns.Dungeons[iid]
+    local p = dungeon.pages[page]
+    used = 0
+    if p.tiles then
+        -- 4 x 3 tiles of 256 px; the last column uses 234 px and the last row 156 px.
+        for i = 1, 12 do
+            local col, row = (i - 1) % 4, math.floor((i - 1) / 4)
+            local w, h = math.min(256, W - col * 256), math.min(256, H - row * 256)
+            local t = Tile(i)
+            t:SetTexture("Interface\\WorldMap\\" .. p.tiles .. i)
+            t:SetTexCoord(0, w / 256, 0, h / 256)
+            t:SetSize(w, h)
+            t:SetPoint("TOPLEFT", col * 256, -row * 256)
+            t:Show()
+        end
+        used = 12
+    elseif p.pieces then
+        for i, c in ipairs(p.pieces) do
+            local t = Tile(i)
+            t:SetTexture(c[1], "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+            t:SetTexCoord(c[6], c[7], c[8], c[9], c[10], c[11], c[12], c[13])
+            t:SetSize(c[4], c[5])
+            t:SetPoint("TOPLEFT", c[2], -c[3])
+            t:Show()
+        end
+        used = #p.pieces
+    end
+    for i = used + 1, #tiles do tiles[i]:Hide() end
+
+    for i = 1, math.max(#pins, #p.bosses) do
+        local b, pin = p.bosses[i], Pin(i)
+        for _, part in ipairs(pin) do part:SetShown(b ~= nil) end
+        if b then
+            for k = 1, 3 do
+                pin[k]:ClearAllPoints()
+                pin[k]:SetPoint("CENTER", marks, "TOPLEFT", b[2], -b[3])
+            end
+            pin[3]:SetText(b[1])
+            pin[4]:ClearAllPoints()
+            pin[4]:SetPoint("CENTER", marks, "TOPLEFT", b[5], -b[6])
+            pin[4]:SetText(b[1] .. ". " .. b[4])
+        end
+    end
+    for i = 1, math.max(#doors, #p.doors) do
+        doors[i] = doors[i] or Text(marks, 14)
+        local d = p.doors[i]
+        doors[i]:SetShown(d ~= nil)
+        if d then
+            doors[i]:ClearAllPoints()
+            doors[i]:SetPoint("CENTER", marks, "TOPLEFT", d[1] * W, -d[2] * H)
+            doors[i]:SetText("|cff66f27aENTRANCE|r")
+        end
+    end
+    local name = dungeon.name
+    if p.name ~= name then name = name .. " - " .. p.name end
+    if #dungeon.pages > 1 then name = name .. "  (" .. page .. "/" .. #dungeon.pages .. ")" end
+    if p.noart then name = name .. "  - the game has no picture of this floor" end
+    title:SetText(name)
+end
+
+-- Are the pictures of the drawn page loaded? The game loads them in the background.
+local function PageLoaded()
+    for i = 1, used do
+        local t = tiles[i]
+        if t.IsObjectLoaded and Plain(t:IsObjectLoaded()) == false then return false end
+    end
+    return true
+end
+
+-- Which room ----------------------------------------------------------------------------------------------------------
+
+-- 32-bit FNV-1a, as the room names in Dungeons.lua are stored.
+local function Hash(text)
+    local h = 2166136261
+    for i = 1, #text do
+        h = bit.bxor(h, text:byte(i)) % 4294967296
+        h = (h * 16777216 % 4294967296 + h * 403) % 4294967296
+    end
+    return h
+end
+ns.Hash = Hash
+
+local language
+local function IsArea(a, text, hash)
+    if a.a and C_Map.GetAreaInfo and Plain(C_Map.GetAreaInfo(a.a)) == text then return true end
+    if not language then
+        local l = GetLocale()
+        if l == "enGB" then l = "enUS" end
+        language = 0
+        for i, name in ipairs(ns.Locales) do if name == l then language = i end end
+    end
+    local h = a.h and a.h[language]
+    if type(h) == "table" then
+        for _, v in ipairs(h) do if v == hash then return true end end
+        return false
+    end
+    return h == hash
+end
+
+local function Trim(v)
+    v = Plain(v)
+    return type(v) == "string" and v:match("^%s*(.-)%s*$") or ""
+end
+
+local roomText, roomSpots, roomInstance
+local function UpdateRoom(iid, dungeon)
+    if roomInstance ~= iid then
+        roomInstance, roomText, roomSpots = iid, nil, nil
+        state.page = 1
+    end
+    local text = Trim(GetSubZoneText())
+    if text == "" then text = Trim(GetMinimapZoneText()) end
+    if text ~= roomText then
+        roomText, roomSpots = text, nil
+        if text ~= "" and text ~= Trim(GetZoneText()) then
+            local hash = Hash(text)
+            for _, a in ipairs(dungeon.areas) do
+                if IsArea(a, text, hash) then
+                    roomSpots = roomSpots or {}
+                    for _, spot in ipairs(a.at) do roomSpots[#roomSpots + 1] = spot end
+                end
+            end
+            local onPage = false
+            for _, spot in ipairs(roomSpots or {}) do onPage = onPage or spot[1] == state.page end
+            if roomSpots and not onPage then state.page = roomSpots[1][1] end
+        end
+    end
+    for _, spot in ipairs(roomSpots or {}) do
+        if spot[1] == state.page then return spot[2], spot[3] end
+    end
+end
+
+-- Copying a map to the window -----------------------------------------------------------------------------------------
+
+-- One copy: wait until the map is drawn, hide what should not be in the picture, hold still for 0.4 s.
+local copy = { phase = "idle" }
+
+local function CopyStop()
+    if copy.hide and copy.hidden then copy.hide(false) end
+    copy = { phase = "idle" }
+end
+
+local function CopyStart(now, key, instance, id, page, rect, ready, hide)
+    CopyStop()
+    copy = { phase = "wait", key = key, instance = instance, id = id, page = page, rect = rect, ready = ready, hide = hide, time = now }
+end
+
+local function CopyStep(now)
+    local c = copy
+    state.capture = false
+    if c.phase == "wait" and now - c.time >= 0.3 then
+        if not c.rect() or (c.ready and not c.ready() and now - c.time < 3) then return end
+        if c.hide then c.hide(true); c.hidden = true end
+        c.phase, c.time = "settle", now
+    elseif c.phase == "settle" and now - c.time >= 0.15 then
+        local l, t, w, h = c.rect()
+        if not l then CopyStart(now, c.key, c.instance, c.id, c.page, c.rect, c.ready, c.hide); return end
+        state.left, state.top = Clamp(l, 8191), Clamp(t, 8191)
+        state.width, state.height = Clamp(w, 8191), Clamp(h, 8191)
+        state.shown, state.shownPage, state.shownInstance = c.id, c.page, c.instance
+        state.seq = state.seq + 1
+        state.capture = true
+        c.phase, c.time = "copy", now
+    elseif c.phase == "copy" then
+        if now - c.time < 0.4 then
+            state.capture = true
+        else
+            if c.hide then c.hide(false); c.hidden = false end
+            c.phase, c.time = "done", now
+        end
+    end
+end
+
+-- The game's own arrow and the group's on the zone map.
+local function HidePlayers(hide)
+    if InCombatLockdown() then return end
     pcall(function()
         for pin in WorldMapFrame:EnumeratePinsByTemplate("GroupMembersPinTemplate") do
             pin:SetAlpha(hide and 0 or 1)
@@ -100,74 +358,181 @@ local function HidePlayer(hide)
     end)
 end
 
-local state = { seq = 0 }
-local openKey, openTime, phase, phaseTime = nil, 0, "idle", 0
-
-local function MapRect(instance)
-    local box = WorldMapFrame.ScrollContainer
-    if not box then return end
-    local l, t, w, h = PixelRect(box)
-    if not l or w < 100 or h < 100 then return end
-    if not instance and box.Child then
-        -- The zone map is copied only when it is not zoomed in.
-        local cl, ct, cw, ch = PixelRect(box.Child)
-        if not cl or cw > w * 1.02 or ch > h * 1.02 then return end
-        l, t, w, h = cl, ct, cw, ch
-    end
-    return l, t, w, h
+local hereWanted = false
+local function HideHere(hide)
+    here:SetShown(hereWanted and not hide)
+    hereText:SetShown(hereWanted and not hide)
 end
 
-local function UpdateCapture(now, instance, instanceID)
-    state.capture = false
+local function ZoneRect()
+    local box = WorldMapFrame.ScrollContainer
+    if InCombatLockdown() or not (box and box.Child) then return end
+    local _, _, w, h = PixelRect(box)
+    local l, t, cw, ch = PixelRect(box.Child)
+    -- The zone map is copied only when it is not zoomed in.
+    if not (w and l) or w < 100 or cw > w * 1.02 or ch > h * 1.02 then return end
+    return l, t, cw, ch
+end
+
+local function BoxRect()
+    local box = WorldMapFrame.ScrollContainer
+    if box then return PixelRect(box) end
+end
+
+local function CanvasRect() return PixelRect(canvas) end
+
+-- Showing the plan ----------------------------------------------------------------------------------------------------
+
+local BAR = 30
+local bar = CreateFrame("Frame", nil, cover)
+bar:SetPoint("TOPLEFT"); bar:SetPoint("TOPRIGHT")
+bar:SetHeight(BAR)
+local barText = Text(bar, 13)
+barText:SetPoint("LEFT", 10, 0)
+barText:SetTextColor(0.65, 0.65, 0.68)
+barText:SetText("HdR Map Mod")
+
+local closed = false   -- closed with x until the map is opened again
+local function Flip(by)
+    local d = state.map and ns.Dungeons[state.map]
+    if d and state.instance then state.page = (state.page - 1 + by) % #d.pages + 1 end
+end
+local function BarButton(text, width, right, click)
+    local b = CreateFrame("Button", nil, bar, "UIPanelButtonTemplate")
+    b:SetSize(width, 22)
+    b:SetPoint("RIGHT", right, 0)
+    b:SetText(text)
+    b:SetScript("OnClick", click)
+    return b
+end
+BarButton("X", 26, -4, function() closed = true; cover:Hide() end)
+local nextButton = BarButton(">", 34, -36, function() Flip(1) end)
+local prevButton = BarButton("<", 34, -74, function() Flip(-1) end)
+cover:EnableMouseWheel(true)
+cover:SetScript("OnMouseWheel", function(_, delta) Flip(delta > 0 and -1 or 1) end)
+
+-- Over the game's map (box) or, while saving all maps, in the middle of the screen (box = nil).
+local function PlacePlan(box)
+    local e = UIParent:GetEffectiveScale()
+    local w, h
+    if box then
+        local _, _, bw, bh = box:GetScaledRect()
+        w, h = Plain(bw), Plain(bh)
+        if not (w and h) or w < 50 or h < 50 then return false end
+        w, h = w / e, h / e
+        cover:ClearAllPoints()
+        cover:SetPoint("CENTER", box, "CENTER")
+    else
+        h = UIParent:GetHeight() * 0.86
+        w = (h - BAR) * W / H
+        cover:ClearAllPoints()
+        cover:SetPoint("CENTER", UIParent, "CENTER")
+    end
+    cover:SetSize(w, h)
+    canvas:SetScale(math.min(w / W, (h - BAR) / H))
+    canvas:ClearAllPoints()
+    canvas:SetPoint("BOTTOM", cover, "BOTTOM")
+    return true
+end
+
+local function ShowHere(x, y)
+    hereWanted = x ~= nil
+    if x then here:ClearAllPoints(); here:SetPoint("CENTER", marks, "TOPLEFT", x * W, -y * H) end
+    HideHere(copy.hidden)
+end
+
+-- Saving all maps -----------------------------------------------------------------------------------------------------
+
+local scan
+local function ScanStop(text)
+    scan, state.scan = nil, nil
+    CopyStop()
+    cover:Hide()
+    Say(text)
+end
+
+local function ScanStart()
+    if scan then ScanStop("stopped."); return end
+    if InCombatLockdown() or state.instance then Say("start this outside dungeons and out of combat."); return end
+    scan = { at = 0, list = {} }
+    local ids = {}
+    for iid in pairs(ns.Dungeons) do ids[#ids + 1] = iid end
+    table.sort(ids)
+    for _, iid in ipairs(ids) do
+        for page = 1, #ns.Dungeons[iid].pages do scan.list[#scan.list + 1] = { iid, page } end
+    end
+    CopyStop()
+    Say("saving " .. #scan.list .. " dungeon maps, about a minute and a half. Keep the HdR Map Mod window on MAP and do not cover the game. Type /hdrmap scan again to stop.")
+end
+
+local function ScanStep(now)
+    if InCombatLockdown() then ScanStop("stopped, you are in combat. Type /hdrmap scan to start again."); return end
+    if copy.phase == "idle" or copy.phase == "done" then
+        scan.at = scan.at + 1
+        local item = scan.list[scan.at]
+        if not item then ScanStop("all dungeon maps are saved."); return end
+        state.scan = math.floor((scan.at - 1) * 100 / #scan.list)
+        PlacePlan(nil)
+        DrawPage(item[1], item[2])
+        ShowHere(nil)
+        prevButton:Hide(); nextButton:Hide()
+        barText:SetText("Saving dungeon maps " .. scan.at .. " / " .. #scan.list)
+        cover:Show()
+        CopyStart(now, "scan" .. scan.at, true, item[1], item[2], CanvasRect, PageLoaded, nil)
+    end
+    CopyStep(now)
+end
+
+-- Updates -------------------------------------------------------------------------------------------------------------
+
+local function UpdateMap(now, dungeon)
     local open = WorldMapFrame and WorldMapFrame:IsShown()
-    local shown = open and (instance and instanceID or Plain(WorldMapFrame:GetMapID())) or nil
-    if not shown or shown == 0 then
-        HidePlayer(false)
-        openKey, phase = nil, "idle"
+    if not open then closed = false end
+    local planned = open and dungeon and not closed and PlacePlan(WorldMapFrame.ScrollContainer)
+    if planned then
+        DrawPage(state.map, state.page)
+        ShowHere(state.hasPos and state.x or nil, state.y)
+        prevButton:SetShown(#dungeon.pages > 1); nextButton:SetShown(#dungeon.pages > 1)
+        barText:SetText("HdR Map Mod" .. (#dungeon.pages > 1 and "  -  mouse wheel: other floor" or ""))
+    end
+    cover:SetShown(planned and true or false)
+
+    local key, id
+    if planned then key, id = "p" .. state.map .. ":" .. state.page, state.map
+    elseif open and state.instance and not dungeon then key, id = "i" .. (state.map or 0), state.map
+    elseif open and not state.instance then id = Plain(WorldMapFrame:GetMapID()); key = id and "m" .. id end
+    if not key or not id or id == 0 then
+        if copy.phase ~= "idle" then CopyStop() end
+        state.capture = false
         return
     end
-    local key = (instance and "i" or "m") .. shown
-    if key ~= openKey then
-        HidePlayer(false)
-        openKey, openTime, phase = key, now, "wait"
+    -- An instance without a plan of ours (battlegrounds): copy what the map shows, again every second.
+    if key ~= copy.key or (copy.phase == "done" and key:sub(1, 1) == "i" and now - copy.time >= 0.6) then
+        if planned then CopyStart(now, key, true, id, state.page, CanvasRect, PageLoaded, HideHere)
+        elseif state.instance then CopyStart(now, key, true, id, 0, BoxRect)
+        else CopyStart(now, key, false, id, 0, ZoneRect, nil, HidePlayers) end
     end
-    if phase == "wait" and now - openTime >= 0.35 then
-        if not instance and InCombatLockdown() then return end
-        if not MapRect(instance) then return end
-        if not instance then HidePlayer(true) end
-        phase, phaseTime = "settle", now
-    elseif phase == "settle" and now - phaseTime >= 0.15 then
-        local l, t, w, h = MapRect(instance)
-        if not l then HidePlayer(false); phase = "wait"; return end
-        state.left, state.top = Clamp(l, 8191), Clamp(t, 8191)
-        state.width, state.height = Clamp(w, 8191), Clamp(h, 8191)
-        state.shown = shown
-        state.seq = state.seq + 1
-        state.capture = true
-        phase, phaseTime = "copy", now
-    elseif phase == "copy" then
-        if now - phaseTime < 0.4 then
-            state.capture = true
-        else
-            HidePlayer(false)
-            -- In instances copy again every second, so the last floor you looked at stays.
-            if instance then phase, openTime = "wait", now + 0.3 else phase = "done" end
-        end
-    end
+    CopyStep(now)
 end
 
 local function Update()
     local now = GetTime()
-    local inInstance = IsInInstance() and true or false
-    local instanceID = inInstance and Plain((select(8, GetInstanceInfo()))) or nil
-    state.instance = inInstance
+    state.instance = IsInInstance() and true or false
     state.hasPos, state.facing = false, nil
-    if inInstance then
-        state.map = instanceID
+    local dungeon
+    if state.instance then
+        state.map = Plain((select(8, GetInstanceInfo())))
+        dungeon = state.map and ns.Dungeons[state.map]
+        if dungeon then
+            local x, y = UpdateRoom(state.map, dungeon)
+            if x then state.hasPos, state.x, state.y = true, x, y end
+        else
+            state.page = 0
+        end
     else
-        local map = Plain(C_Map.GetBestMapForUnit("player"))
-        state.map = map
-        local pos = map and C_Map.GetPlayerMapPosition(map, "player")
+        roomInstance = nil
+        state.map = Plain(C_Map.GetBestMapForUnit("player"))
+        local pos = state.map and C_Map.GetPlayerMapPosition(state.map, "player")
         if pos then
             local x, y = pos:GetXY()
             x, y = Plain(x), Plain(y)
@@ -175,31 +540,36 @@ local function Update()
         end
         state.facing = Plain(GetPlayerFacing())
     end
-    UpdateCapture(now, inInstance, instanceID)
+    if scan and state.instance then ScanStop("stopped, you entered an instance.") end
+    if scan then ScanStep(now) else UpdateMap(now, dungeon) end
     Send(state)
 end
 
 local elapsed = 0
-frame:SetScript("OnUpdate", function(_, dt)
+strip:SetScript("OnUpdate", function(_, dt)
     elapsed = elapsed + dt
     if elapsed < INTERVAL then return end
     elapsed = 0
     Update()
 end)
-frame:SetScript("OnEvent", Layout)
-frame:RegisterEvent("PLAYER_ENTERING_WORLD")
-frame:RegisterEvent("DISPLAY_SIZE_CHANGED")
-frame:RegisterEvent("UI_SCALE_CHANGED")
+strip:SetScript("OnEvent", Layout)
+strip:RegisterEvent("PLAYER_ENTERING_WORLD")
+strip:RegisterEvent("DISPLAY_SIZE_CHANGED")
+strip:RegisterEvent("UI_SCALE_CHANGED")
 Layout()
 
 SLASH_HDRMAPMOD1 = "/hdrmap"
 SlashCmdList.HDRMAPMOD = function(msg)
+    msg = (msg or ""):lower():match("^%s*(.-)%s*$")
+    if msg == "scan" then ScanStart(); return end
     if msg == "off" then
-        HidePlayer(false); frame:Hide()
+        scan, state.scan = nil, nil
+        CopyStop(); cover:Hide(); strip:Hide()
     elseif msg == "on" then
-        frame:Show()
+        strip:Show()
     end
-    print(("|cfff6a24eHdR Map Mod|r: %s, map %s, %s. Commands: /hdrmap on, /hdrmap off"):format(
-        frame:IsShown() and "on" or "off", tostring(state.map),
-        state.instance and "in instance" or (state.hasPos and ("%.1f, %.1f"):format(state.x * 100, state.y * 100) or "no position")))
+    Say(("%s, map %s%s, %s. Commands: /hdrmap scan, /hdrmap on, /hdrmap off"):format(
+        strip:IsShown() and "on" or "off", tostring(state.map), state.instance and "/" .. state.page or "",
+        state.instance and "area '" .. (roomText or "") .. "' " .. (state.hasPos and "known" or "unknown")
+            or (state.hasPos and ("%.1f, %.1f"):format(state.x * 100, state.y * 100) or "no position")))
 end
