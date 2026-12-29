@@ -119,6 +119,7 @@ local holder, dot = widget("Frame"), widget("Frame")
 local function part() local p = { a = 1 }; p.SetAlpha = function(self, a) self.a = a end; return p end
 rawset(dot, "edge", part()); rawset(dot, "fill", part())
 local dx, dy = 200, -300
+local dotAlpha = 1; rawset(dot, "GetAlpha", function() return dotAlpha end)
 rawset(dot, "GetPoint", function() return "CENTER", holder, "TOPLEFT", dx, dy end)
 rawset(holder, "GetChildren", function() return widget("Frame"), dot end)
 local function draw(floor) ForeverDungeonJournal_NS.RenderMapQuestPins("The Deadmines", floor, holder, 1000, 600) end
@@ -129,7 +130,7 @@ assert(dot.fill.a == 0, "dot is in the copied picture"); run("journal-M", 60); a
 assert(not shown[plan], "our plan covers DungeonJournal")
 closeM(); assert(ForeverDungeonJournalDB.smallMap.on, "small map not switched on when M closes"); run("journal-closed", 2)
 attached, shown[small] = true, true; draw(1); run("journal-hidden-small", 2); assert(alpha == 0 and scale <= 0.011, "small map visible")
-dx = 500; run("journal-moved", 2); draw(2); run("journal-floor2", 2)
+dx = 500; run("journal-moved", 2); dotAlpha = 0.45; run("journal-stale", 1); dotAlpha = 1; run("journal-fresh", 1); draw(2); run("journal-floor2", 2)
 -- opened by the player's own click: stays visible
 ForeverDungeonJournalDB.smallMap.on = true; scale = 0.7; closeM(); attached = true; run("journal-own-small", 2)
 assert(alpha == 1 and scale == 0.7, "the player's own small map was hidden")

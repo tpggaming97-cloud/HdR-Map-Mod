@@ -84,8 +84,9 @@ local function Send(s)
     Put(s.map or 0, 16); Put(s.instance and s.page or 0, 5)
     Put(Clamp((s.x or 0) * 65535, 65535), 16)
     Put(Clamp((s.y or 0) * 65535, 65535), 16)
-    -- While all maps are being saved, the facing field carries the progress in percent.
-    Put(s.scan or Clamp((s.facing or 0) / (2 * math.pi) * 1024, 65535) % 1024, 10)
+    -- While all maps are being saved, the facing field carries the progress in percent. On DungeonJournal's map there is
+    -- no facing: there 1 means that the position is old.
+    Put(s.scan or s.stale and 1 or Clamp((s.facing or 0) / (2 * math.pi) * 1024, 65535) % 1024, 10)
     Put(s.shown or 0, 16); Put(s.shownPage or 0, 5)
     Put(s.left or 0, 13); Put(s.top or 0, 13); Put(s.width or 0, 13); Put(s.height or 0, 13)
     Put(s.seq % 256, 8)
@@ -482,9 +483,10 @@ local function DotAt(child)
 end
 
 local function JournalDot()
+    -- DungeonJournal fades its dot while it has no fresh position.
     if dotFrame then
         local x, y = DotAt(dotFrame)
-        if x then return x, y end
+        if x then return x, y, (Plain(dotFrame:GetAlpha()) or 1) < 0.9 end
     end
     -- Looking through all pins of the map is slow: not on every update.
     if GetTime() - dotSearched < 0.2 then return end
@@ -492,7 +494,7 @@ local function JournalDot()
     for _, child in ipairs({ view.holder:GetChildren() }) do
         if child.edge and child.fill then
             local x, y = DotAt(child)
-            if x then dotFrame = child; return x, y end
+            if x then dotFrame = child; return x, y, (Plain(child:GetAlpha()) or 1) < 0.9 end
         end
     end
 end
@@ -531,7 +533,7 @@ local function FindLiveMap(open)
     if not (ok and attached) then return end
     if view and view.holder:IsVisible() then
         if not here31 or here31.id ~= view.id then here31 = { instance = state.map, id = view.id } end
-        here31.x, here31.y = JournalDot()
+        here31.x, here31.y, here31.stale = JournalDot()
     end
     local l, t, w, h
     if open then
@@ -816,10 +818,11 @@ local function Update()
     if state.instance and here31 and not scan then
         state.map, state.page, state.hasPos = here31.id, JOURNAL_PAGE, here31.x ~= nil
         state.x, state.y = here31.x or x, here31.y or y
+        state.stale = here31.x and here31.stale
         for i = 1, 4 do party[i].class = 0 end
     end
     Send(state)
-    state.map, state.page, state.hasPos, state.x, state.y = map, page, hasPos, x, y
+    state.map, state.page, state.hasPos, state.x, state.y, state.stale = map, page, hasPos, x, y, nil
 end
 
 local elapsed = 0

@@ -345,7 +345,7 @@ namespace MinimapMonitor2
     public class Link
     {
         public const int Block = 3, Blocks = 130;
-        public bool HasPos, InInstance, Capture, HasFacing, ShownInstance, Big;
+        public bool HasPos, InInstance, Capture, HasFacing, ShownInstance, Big, Stale;
         public int Map, Page, Shown, ShownPage, Seq;
         public int Scan = -1;         // procente, cat timp se salveaza toate dungeon-urile
         public double X, Y, Facing;   // X, Y: 0..1; Facing: grade, spre stanga fata de nord
@@ -388,6 +388,7 @@ namespace MinimapMonitor2
             l.Map = l.Get(16); l.Page = l.Get(5); l.X = l.Get(16) / 65535.0; l.Y = l.Get(16) / 65535.0;
             int turn = l.Get(10); l.Facing = turn * 360.0 / 1024;
             if ((f & 64) != 0) { l.Scan = turn; l.HasFacing = false; }
+            else if (l.Page == 31 && turn == 1) l.Stale = true;
             l.Shown = l.Get(16); l.ShownPage = l.Get(5);
             int x = l.Get(13), y = l.Get(13), ww = l.Get(13), hh = l.Get(13);
             l.Rect = new Rectangle(x, y, ww, hh); l.Seq = l.Get(8);
@@ -424,6 +425,8 @@ namespace MinimapMonitor2
         Bitmap mapImage, mapFit;   // harta salvata si varianta la marimea monitorului
         double zoom = 1, ax, ay, facing;
         bool arrow;
+        bool faded;                // pozitia DungeonJournal e veche: punct semitransparent
+        DateTime freshTime = DateTime.MinValue;
         readonly double[] mateX = new double[4], mateY = new double[4];
         readonly bool[] mate = new bool[4];
         // Culorile claselor din WoW, dupa ID.
@@ -550,6 +553,9 @@ namespace MinimapMonitor2
             if (now != linked) { linked = now; UpdateThumb(); Invalidate(); }
             if (link != null && link.HasPos && !Dungeon) MoveArrow();
             if (link != null) MoveMates();
+            if (link != null && linked && link.HasPos && !link.Stale) freshTime = DateTime.UtcNow;
+            bool old = Journal && (DateTime.UtcNow - freshTime).TotalMilliseconds > 400;
+            if (old != faded) { faded = old; Invalidate(); }
         }
 
         void ReadLink()
@@ -766,13 +772,13 @@ namespace MinimapMonitor2
             g.TranslateTransform((float)(left + ax * w), (float)(top + ay * h));
             float u = Math.Max(0.6f, ClientSize.Height / 1080f);
             g.ScaleTransform(u, u);
-            using (Brush glow = new SolidBrush(Color.FromArgb(70, Theme.Blue))) g.FillEllipse(glow, -26, -26, 52, 52);
-            using (Pen ring = new Pen(Theme.Blue, 2)) g.DrawEllipse(ring, -26, -26, 52, 52);
+            using (Brush glow = new SolidBrush(Color.FromArgb(faded ? 20 : 70, Theme.Blue))) g.FillEllipse(glow, -26, -26, 52, 52);
+            using (Pen ring = new Pen(Color.FromArgb(faded ? 90 : 255, Theme.Blue), 2)) g.DrawEllipse(ring, -26, -26, 52, 52);
             if (!link.HasFacing)
             {
                 // DungeonJournal da locul, nu si directia: punct in loc de sageata.
-                using (Brush b = new SolidBrush(Theme.Orange)) g.FillEllipse(b, -10, -10, 20, 20);
-                using (Pen p = new Pen(Color.Black, 2)) g.DrawEllipse(p, -10, -10, 20, 20);
+                using (Brush b = new SolidBrush(Color.FromArgb(faded ? 90 : 255, Theme.Orange))) g.FillEllipse(b, -10, -10, 20, 20);
+                using (Pen p = new Pen(Color.FromArgb(faded ? 110 : 255, Color.Black), 2)) g.DrawEllipse(p, -10, -10, 20, 20);
                 g.Restore(st);
                 return;
             }
