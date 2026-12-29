@@ -54,7 +54,8 @@ local alphas = {}
 local pin = { SetAlpha = function(self, a) alphas[#alphas + 1] = a; self.alpha = a end }
 local released = false
 local box = widget("Frame"); rawset(box, "Child", widget("Frame"))
-WorldMapFrame = { IsShown = function() return open end, GetMapID = function() return 1411 end, ScrollContainer = box,
+local onHide = {}
+WorldMapFrame = { HookScript = function(_, _, f) onHide[#onHide + 1] = f end, IsShown = function() return open end, GetMapID = function() return 1411 end, ScrollContainer = box,
   EnumeratePinsByTemplate = function() local d = released; return function() if not d then d = true; return pin end end end }
 local ns = {}
 for _, f in ipairs({ "Dungeons.lua", "HdRMapMod.lua" }) do assert(loadfile(dir .. "/" .. f))("HdRMapMod", ns) end
@@ -111,7 +112,18 @@ ForeverDungeonJournalSmallMap = widget("Frame"); rawset(ForeverDungeonJournalSma
 inst, iid, open = true, 36, false; run("journal-nothing", 3)
 attached = true; run("journal-small", 3)
 open = true; run("journal-M", 20); assert(not shown[plan], "our plan covers DungeonJournal")
-attached = false; run("journal-world", 20); assert(not shown[plan], "our plan covers the world map button")
+run("journal-M", 60)
+-- M closes: the small map must be asked for, and until it is there the last picture of the journal's map is shown
+ForeverDungeonJournalDB = { smallMap = { on = false } }
+open, attached = false, false; for _, f in ipairs(onHide) do f() end
+assert(ForeverDungeonJournalDB.smallMap.on, "small map not switched on when M closes"); run("journal-picture", 3)
+attached = true; run("journal-small-again", 3); attached = false
+ForeverDungeonJournalDB.smallMap.on = false; strip.scripts.OnEvent(strip, "PLAYER_ENTERING_WORLD")
+assert(ForeverDungeonJournalDB.smallMap.on, "small map not switched on when a dungeon is entered")
+inst = false; ForeverDungeonJournalDB.smallMap.on = false; strip.scripts.OnEvent(strip, "PLAYER_ENTERING_WORLD")
+assert(not ForeverDungeonJournalDB.smallMap.on, "small map switched on outside"); inst = true
+open = true
+run("journal-world", 20); assert(not shown[plan], "our plan covers the world map button")
 open = false; run("journal-off", 2)
 iid = 43; open = true; run("journal-unknown", 20); assert(shown[plan], "no fallback plan"); open = false; run("journal-off", 1)
 print("DungeonJournal keeps its map: ok")

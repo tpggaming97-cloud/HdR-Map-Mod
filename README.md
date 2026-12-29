@@ -55,7 +55,7 @@ Programul nu folosește internetul, nu citește memoria jocului și nu trimite t
 
 ## Cu DungeonJournal
 
-Dacă ai și addonul [DungeonJournal](https://www.curseforge.com/wow/addons/dungeonjournal), harta lui live rămâne pe M, iar programul o oglindește pe monitorul 2. În dungeon apasă M, apoi butonul mic de hartă din dreapta-sus: harta mică rămâne pe ecran și cu M închis. Programul arată doar imaginea ei de pe ecran; niciun cod sau date din DungeonJournal nu sunt incluse aici.
+Dacă ai și addonul [DungeonJournal](https://www.curseforge.com/wow/addons/dungeonjournal), harta lui live rămâne pe M, iar programul o oglindește pe monitorul 2. Harta mică a lui DungeonJournal se deschide singură în dungeon și după fiecare închidere a lui M (`/hdrmap small` oprește asta până la următorul reload). Dacă o închizi, pe monitorul 2 rămâne ultima imagine a hărții lui. Programul arată doar imaginea ei de pe ecran; niciun cod sau date din DungeonJournal nu sunt incluse aici.
 
 ## Surse
 

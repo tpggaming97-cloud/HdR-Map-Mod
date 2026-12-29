@@ -431,15 +431,37 @@ local function Journal()
     return type(dj) == "table" and type(dj.IsWorldMapOverlayAttached) == "function" and dj or nil
 end
 
+-- DungeonJournal switches its small map off every time M is opened. Switch it on again (what its own button does) when M
+-- closes and when a dungeon is entered, so the live map stays on the screen. /hdrmap small turns this off.
+local keepSmall = true
+local function WantSmallMap()
+    if not (keepSmall and Journal() and IsInInstance()) then return end
+    local db = _G.ForeverDungeonJournalDB
+    if type(db) ~= "table" then return end
+    if type(db.smallMap) ~= "table" then db.smallMap = {} end
+    db.smallMap.on = true
+end
+
+local mapHooked = false
+local function HookMap()
+    if mapHooked or not (WorldMapFrame and WorldMapFrame.HookScript) then return end
+    mapHooked = true
+    WorldMapFrame:HookScript("OnHide", function()
+        if state.map and journalMap[state.map] then WantSmallMap() end
+    end)
+end
+
+local JOURNAL_PAGE = 31   -- page number of the last picture of DungeonJournal's map
+local journalOnMap = false
 local function FindLiveMap(open)
-    state.liveW = nil
+    state.liveW, journalOnMap = nil, false
     local dj = state.instance and Journal()
     if not dj then return end
     local ok, attached = pcall(dj.IsWorldMapOverlayAttached)
     if not (ok and attached) then return end
     local l, t, w, h
     if open then
-        if state.map then journalMap[state.map] = true end
+        if state.map then journalMap[state.map] = true; journalOnMap = true end
         l, t, w, h = BoxRect()
     else
         local small = _G.ForeverDungeonJournalSmallMap
@@ -634,6 +656,7 @@ local function UpdateMap(now, dungeon)
     local open = WorldMapFrame and WorldMapFrame:IsShown()
     if not open then closed, openedAt = false, nil end
     if open and not openedAt then openedAt = now end
+    HookMap()
     FindLiveMap(open)
     -- Give DungeonJournal a moment to put its map on M. Where it does, ours stays away.
     local yield = Journal() and (journalMap[state.map or 0] or now - (openedAt or now) < 0.5)
@@ -648,7 +671,8 @@ local function UpdateMap(now, dungeon)
     SetVisible(cover, planned)
 
     local key, id
-    if planned then key, id = "p" .. state.map .. ":" .. state.page, state.map
+    if journalOnMap then key, id = "j" .. state.map, state.map
+    elseif planned then key, id = "p" .. state.map .. ":" .. state.page, state.map
     elseif open and state.instance and not dungeon then key, id = "i" .. (state.map or 0), state.map
     elseif open and not state.instance then id = Plain(WorldMapFrame:GetMapID()); key = id and "m" .. id end
     if not key or not id or id == 0 then
@@ -658,9 +682,12 @@ local function UpdateMap(now, dungeon)
     end
     -- A map that was copied a moment ago is not copied (and its arrows not hidden) again.
     -- An instance without a plan of ours (battlegrounds): copy what the map shows, again every 3 seconds.
-    if key ~= copy.key or (copy.phase == "done" and key:sub(1, 1) == "i" and now - copy.time >= 3) then
+    -- DungeonJournal's map: again every 5 seconds, so the window keeps its last picture when no live map is showing.
+    local kind = key:sub(1, 1)
+    if key ~= copy.key or (copy.phase == "done" and (kind == "i" or kind == "j") and now - copy.time >= (kind == "j" and 5 or 3)) then
         local last = copied[key]
-        if last and not (state.instance and not planned) and now - last < (planned and 300 or 30) then
+        if kind == "j" then CopyStart(now, key, true, id, JOURNAL_PAGE, BoxRect)
+        elseif last and not (state.instance and not planned) and now - last < (planned and 300 or 30) then
             CopyStop()
             copy = { phase = "done", key = key, time = now }
         elseif planned then CopyStart(now, key, true, id, state.page, CanvasRect, PageLoaded, HideHere)
@@ -699,7 +726,14 @@ local function Update()
     SendRoom(now)
     if scan and state.instance then ScanStop("stopped, you entered an instance.") end
     if scan then state.liveW = nil; ScanStep(now) else UpdateMap(now, dungeon) end
+    -- No live map now, but DungeonJournal's was copied here: the window shows that picture instead of our plan.
+    local page, hasPos = state.page, state.hasPos
+    if state.instance and state.map and copied["j" .. state.map] then
+        state.page, state.hasPos = JOURNAL_PAGE, false
+        for i = 1, 4 do party[i].class = 0 end
+    end
     Send(state)
+    state.page, state.hasPos = page, hasPos
 end
 
 local elapsed = 0
@@ -710,7 +744,9 @@ strip:SetScript("OnUpdate", function(_, dt)
     Update()
 end)
 strip:SetScript("OnEvent", function(_, event, ...)
-    if event == "CHAT_MSG_ADDON" then ReadRoom(...) else Layout() end
+    if event == "CHAT_MSG_ADDON" then ReadRoom(...); return end
+    if event == "PLAYER_ENTERING_WORLD" then WantSmallMap() end
+    Layout()
 end)
 strip:RegisterEvent("CHAT_MSG_ADDON")
 C_ChatInfo.RegisterAddonMessagePrefix(PREFIX)
@@ -723,6 +759,11 @@ SLASH_HDRMAPMOD1 = "/hdrmap"
 SlashCmdList.HDRMAPMOD = function(msg)
     msg = (msg or ""):lower():match("^%s*(.-)%s*$")
     if msg == "scan" then ScanStart(); return end
+    if msg == "small" then
+        keepSmall = not keepSmall
+        Say("DungeonJournal's small map is " .. (keepSmall and "opened by itself in dungeons." or "left alone until you reload."))
+        return
+    end
     if msg == "off" then
         scan, state.scan = nil, nil
         CopyStop(); cover:Hide(); strip:Hide()
@@ -733,10 +774,10 @@ SlashCmdList.HDRMAPMOD = function(msg)
     for i = 1, 4 do if (party[i].class or 0) > 0 then seen = seen + 1 end end
     if state.instance then
         Say(state.liveW and "DungeonJournal's live map is on the second monitor."
-            or Journal() and "DungeonJournal found. Open the map (M) and press its small map button to keep the live map on."
+            or Journal() and "DungeonJournal found, but its live map is not on the screen. Open and close the map (M) once."
             or "DungeonJournal not found: showing the plan and your room.")
     end
-    Say(("%s, map %s%s, %s, %d group members on this map. Commands: /hdrmap scan, /hdrmap on, /hdrmap off"):format(
+    Say(("%s, map %s%s, %s, %d group members on this map. Commands: /hdrmap scan, /hdrmap small, /hdrmap on, /hdrmap off"):format(
         strip:IsShown() and "on" or "off", tostring(state.map), state.instance and "/" .. state.page or "",
         state.instance and "area '" .. (roomText or "") .. "' " .. (state.hasPos and "known" or "unknown")
             or (state.hasPos and ("%.1f, %.1f"):format(state.x * 100, state.y * 100) or "no position"), seen))
