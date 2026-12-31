@@ -18,7 +18,7 @@ Are două părți, și îți trebuie amândouă:
 5. În opțiunile jocului, pune afișarea pe **Windowed** sau **Windowed (Fullscreen)**.
 6. Deschide `HdR Map Mod.cmd` și apasă **AUTO IN DUNGEONS**. Programul se ascunde lângă ceas.
 
-Verificare: scrie `/hdrmap` în afara unui dungeon. Trebuie să răspundă `sleeping until you enter a dungeon`.
+Verificare: scrie `/hdrmap` în chat. Se deschide fereastra addonului, iar în **Home** trebuie să scrie `On, asleep until you enter a dungeon`.
 
 ## Cum îl folosești
 
@@ -39,14 +39,35 @@ Punctul portocaliu ești tu. Dacă devine semitransparent, poziția e veche și 
 
 Numele dungeonului se schimbă după locul în care ești. Mesajul vine din addon, care nu știe dacă programul e deschis: dacă îl vezi, dar monitorul 2 e gol, pornește `HdR Map Mod.cmd`.
 
+## Fereastra addonului
+
+Se deschide cu `/hdrmap`, cu click pe butonul de la minimap sau cu o tastă aleasă de tine.
+
+| Tab | Ce găsești |
+| --- | --- |
+| **Home** | Unde ești, pornit/oprit, harta în open world, harta mică și comenzile |
+| **Quick menu** | Cum arată meniul rapid și ce comenzi apar în el |
+| **Keys** | Tastele pentru meniul rapid și pentru fereastră, butonul de la minimap |
+| **Guide** | Pașii de pornire |
+
+### Meniul rapid
+
+Comenzile ca iconițe, pe o singură tastă. Ții tasta apăsată, muți mouse-ul pe o comandă și dai drumul. Dacă dai drumul în altă parte, doar se închide. Se deschide și cu click dreapta pe butonul de la minimap.
+
+Poți alege comenzile din el, mărimea, distanța, câte stau pe un rând, orientarea (orizontal sau vertical), transparența și dacă are fundal sau doar pătrate. Îl muți trăgând de el.
+
 ## Comenzi în joc
 
 | Comandă | Ce face |
 | --- | --- |
-| `/hdrmap` | Arată starea addonului și lista comenzilor |
+| `/hdrmap` | Deschide sau închide fereastra |
+| `/hdrmap quick` | Deschide sau închide meniul rapid |
+| `/hdrmap status` | Arată în chat ce vede addonul acum: harta, poziția, grupul |
+| `/hdrmap help` | Lista comenzilor în chat |
 | `/hdrmap world` | Pornește sau oprește harta live și în open world |
 | `/hdrmap small` | Arată sau ascunde harta mică a lui DungeonJournal |
 | `/hdrmap scan` | Salvează toate planurile de rezervă, pentru când nu ai DungeonJournal. Cam un minut și jumătate, într-un oraș, cu programul deschis pe **Map** |
+| `/hdrmap photo` | Reface pozele hărților de dungeon |
 | `/hdrmap off` / `/hdrmap on` | Oprește sau pornește addonul |
 
 ## Programul
@@ -100,6 +121,6 @@ Poziția live din dungeon e calculată de DungeonJournal, nu de acest proiect; a
 
 ## Surse
 
-Bossii, etajele și camerele din planurile de rezervă vin din [DungeonPlanner](https://github.com/xdk78/DungeonPlanner) și sursele lui (licență MIT, vezi `HdRMapMod/LICENSES.txt`). Imaginile dungeonurilor sunt ale Blizzard și le desenează jocul din fișierele lui; niciuna nu e inclusă aici.
+Bossii, etajele și camerele din planurile de rezervă vin din [DungeonPlanner](https://github.com/xdk78/DungeonPlanner) și sursele lui (licență MIT, vezi `HdRMapMod/LICENSES.txt`). Fontul ferestrei este [Outfit](https://github.com/Outfitio/Outfit-Fonts) (SIL Open Font License, vezi `HdRMapMod/fonts/OFL.txt`). Imaginile dungeonurilor sunt ale Blizzard și le desenează jocul din fișierele lui; niciuna nu e inclusă aici.
 
 `tools/build_dungeons.py` regenerează `Dungeons.lua`, iar `python3 tests/run.py` testează addonul într-un joc simulat (are nevoie de `texlua`).

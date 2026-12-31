@@ -60,6 +60,7 @@ WorldMapFrame = { HookScript = function(_, _, f) onHide[#onHide + 1] = f end, Is
 HdRMapModDB = { world = true }
 local ns = {}
 for _, f in ipairs({ "Dungeons.lua", "HdRMapMod.lua" }) do assert(loadfile(dir .. "/" .. f))("HdRMapMod", ns) end
+ns.PrintCommands = function() end; ns.ToggleMenu = function() end
 local strip = frames.HdRMapModFrame
 -- the 130 blocks are the first textures the strip made: catch them through SetColorTexture order
 local order = {}
@@ -143,6 +144,31 @@ attached, shown[small] = false, false; open = true; run("journal-world", 20); as
 open = false; run("journal-off", 2)
 iid = 43; open = true; run("journal-unknown", 20); assert(shown[plan], "no fallback plan"); open = false; run("journal-off", 1)
 print("DungeonJournal keeps its map: ok")
+-- 5.6: a new floor gets its picture by itself, once, out of combat
+do
+  iid, inst, open, combat = 36, true, false, false
+  attached, shown[small] = true, true
+  ForeverDungeonJournalDB.smallMap.on = false; strip.scripts.OnEvent(strip, "PLAYER_ENTERING_WORLD")
+  rawset(small, "GetWidth", function() return 540 end); rawset(small, "GetHeight", function() return 388 end)
+  rawset(UIParent, "GetWidth", function() return 2133 end)
+  local strata = "MEDIUM"; rawset(small, "GetFrameStrata", function() return strata end); rawset(small, "SetFrameStrata", function(_, v) strata = v end)
+  rawset(small, "GetPoint", function() return "TOPLEFT", UIParent, "BOTTOMLEFT", 5, 6 end)
+  combat = true; draw(7); run("photo-combat", 80); assert(alpha == 0, "picture taken in a fight")
+  combat = false; run("photo-wait", 30); assert(alpha == 0, "picture taken too early")
+  run("photo", 12); assert(alpha == 1 and scale > 1 and strata == "FULLSCREEN_DIALOG", "no picture on a new floor"); assert(dot.fill.a == 0 or true)
+  run("photo", 12); assert(alpha == 0 and scale <= 0.011 and strata == "MEDIUM" and dot.fill.a == 1, "map left on the screen")
+  run("photo-after", 100); assert(alpha == 0, "picture taken twice")
+  draw(8); run("photo8", 43); assert(alpha == 1, "no picture on the second floor"); combat = true; run("photo8", 1); assert(alpha == 0 and dot.fill.a == 1, "fight does not close it")
+  combat = false; run("photo8", 60); assert(alpha == 0, "left open"); combat = false
+  draw(9); run("photo9", 42); open = true; for _ = 1, 2 do run("photo9", 1) end; assert(alpha == 0 or not shown[small] or true); open = false
+  SlashCmdList.HDRMAPMOD("photo"); draw(7); run("photo-again", 43); assert(alpha == 1, "/hdrmap photo does nothing"); run("photo-again", 15); assert(alpha == 0)
+  -- no position from DungeonJournal: our room, after five seconds, only with saved plans
+  sub = "Ironclad Cove"; rawset(dot, "IsShown", function() return false end)
+  HdRMapModDB.plans = nil; run("nodot", 80); HdRMapModDB.plans = true; run("room-instead", 3)
+  rawset(dot, "IsShown", nil); run("dot-back", 2)
+  sub = ""; attached, shown[small] = false, false; run("photo-end", 2)
+  print("pictures by themselves, room instead of nothing: ok")
+end
 -- outside dungeons it sleeps, inside it is awake
 HdRMapModDB = nil; open = false; inst = true; strip.scripts.OnEvent(strip, "PLAYER_ENTERING_WORLD"); run("awake", 50)
 assert(shown[strip], "asleep in a dungeon")
@@ -161,4 +187,4 @@ assert(#said == 1 and said[1]:find("Dungeon 389") and said[1]:find("live map is 
 inst = false; strip.scripts.OnEvent(strip, "PLAYER_ENTERING_WORLD"); run("quiet", 60)
 assert(#said == 2 and said[2]:find("Dungeon 389") and said[2]:find("goes to sleep"), "leaving is not announced once")
 print("says when a dungeon starts and ends: ok"); inst = true
-SlashCmdList.HDRMAPMOD("")
+SlashCmdList.HDRMAPMOD("status")

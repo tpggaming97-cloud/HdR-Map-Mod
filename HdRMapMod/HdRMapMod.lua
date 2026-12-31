@@ -31,7 +31,7 @@ local function SetVisible(region, visible)
     if region:IsShown() ~= visible then region:SetShown(visible) end
 end
 
-local function Say(text) print("|cfff6a24eHdR Map Mod|r: " .. text) end
+local function Say(text) print("|cfff2a154HdR Map Mod|r: " .. text) end
 
 -- Strip ---------------------------------------------------------------------------------------------------------------
 
@@ -63,20 +63,38 @@ local function Layout()
     strip:SetPoint("TOPLEFT", nil, "TOPLEFT", 0, 0)
 end
 
--- Bits, most significant first.
-local bits, count = {}, 0
+-- What is sent, as whole numbers with their width in bits. The strip is worked out again only when one of them changed.
+local values, widths, fields, changed = {}, {}, 0, false
 local function Put(value, n)
-    for i = n - 1, 0, -1 do
-        count = count + 1
-        bits[count] = math.floor(value / 2 ^ i) % 2
+    fields = fields + 1
+    if values[fields] ~= value then
+        values[fields], widths[fields] = value, n
+        changed = true
     end
 end
 
+-- The same as bits, most significant first.
+local bits = {}
+local function ToBits()
+    local count = 0
+    for f = 1, fields do
+        local value, n = values[f], widths[f]
+        for k = count + n, count + 1, -1 do
+            local bit = value % 2
+            bits[k] = bit
+            value = (value - bit) / 2
+        end
+        count = count + n
+    end
+    return count
+end
+
 local state = { seq = 0, page = 0 }
+local slowAt = 0                   -- when the place is looked at again (see Update)
 local party = { {}, {}, {}, {} }   -- party1..4: class (0 = not shown), x, y on the map being sent
 
 local function Send(s)
-    count = 0
+    fields, changed = 0, false
     Put(0xA5C, 12); Put(5, 4)
     Put((s.hasPos and 1 or 0) + (s.instance and 2 or 0) + (s.capture and 4 or 0) + (s.facing and 8 or 0)
         + (s.instance and s.hasPos and s.page ~= 31 and 16 or 0) + (s.shownInstance and 32 or 0)
@@ -92,21 +110,25 @@ local function Send(s)
     Put(s.seq % 256, 8)
     for i = 1, 4 do
         local p = party[i]
-        local class = p.class or 0
+        local class = not s.noParty and p.class or 0
         Put(class, 4)
         Put(class > 0 and Clamp(p.x * 65535, 65535) or 0, 16)
         Put(class > 0 and Clamp(p.y * 65535, 65535) or 0, 16)
     end
     -- Where a live dungeon map of another addon is on the screen; width 0 = there is none.
     Put(s.liveW and s.liveL or 0, 13); Put(s.liveW and s.liveT or 0, 13); Put(s.liveW or 0, 13); Put(s.liveW and s.liveH or 0, 13)
-    while count < 368 do Put(0, 1) end
+    if not changed then return end
+    for i = ToBits() + 1, 368 do bits[i] = 0 end
     local sum = 7
     for w = 0, 22 do
         local v = 0
         for i = 1, 16 do v = v * 2 + bits[w * 16 + i] end
         sum = (sum * 31 + v) % 65536
     end
-    Put(sum, 16)
+    for i = 384, 369, -1 do
+        bits[i] = sum % 2
+        sum = (sum - bits[i]) / 2
+    end
     for i = 1, BLOCKS do
         local k = (i - 3) * 3
         local r, g, b = 0, 0, 0
@@ -366,7 +388,11 @@ local function CopyStep(now)
         c.phase, c.time = "settle", now
     elseif c.phase == "settle" and now - c.time >= 0.15 then
         local l, t, w, h = c.rect()
-        if not l then CopyStart(now, c.key, c.instance, c.id, c.page, c.rect, c.ready, c.hide); return end
+        if not l then
+            CopyStart(now, c.key, c.instance, c.id, c.page, c.rect, c.ready, c.hide)
+            copy.photo = c.photo
+            return
+        end
         state.left, state.top = Clamp(l, 8191), Clamp(t, 8191)
         state.width, state.height = Clamp(w, 8191), Clamp(h, 8191)
         state.shown, state.shownPage, state.shownInstance = c.id, c.page, c.instance
@@ -439,6 +465,7 @@ end
 -- own click it stays as it is.
 local smallMode = "hidden"    -- /hdrmap small: "hidden" or "shown"
 local smallIsOurs = false
+local shot                    -- the small map while it is shown big for its picture (see TakeShot)
 local function WantSmallMap()
     if not (Journal() and IsInInstance()) then return end
     local db = _G.ForeverDungeonJournalDB
@@ -461,9 +488,21 @@ local function HookJournal()
     end)
 end
 
+-- DungeonJournal's own window also switches the small map off, and its position stops with it: on again when it closes.
+local journalFrameHooked = false
+local function HookJournalWindow()
+    local f = _G.ForeverDungeonJournalFrame
+    if journalFrameHooked or type(f) ~= "table" or type(f.HookScript) ~= "function" then return end
+    journalFrameHooked = true
+    f:HookScript("OnHide", function()
+        if not (WorldMapFrame and WorldMapFrame:IsShown()) then WantSmallMap() end
+    end)
+end
+
 local mapHooked = false
 local function HookMap()
     HookJournal()
+    HookJournalWindow()
     if mapHooked or not (WorldMapFrame and WorldMapFrame.HookScript) then return end
     mapHooked = true
     WorldMapFrame:HookScript("OnHide", function()
@@ -545,7 +584,9 @@ local function FindLiveMap(open)
         local small = _G.ForeverDungeonJournalSmallMap
         if small and small:IsVisible() then
             local hide = smallIsOurs and smallMode == "hidden"
-            if hide then
+            if shot then
+                -- its picture is being taken: leave it big
+            elseif hide then
                 if small:GetAlpha() > 0 then small:SetAlpha(0) end
                 if small:GetScale() > 0.011 then small:SetScale(0.01) end
             else
@@ -558,6 +599,64 @@ local function FindLiveMap(open)
         state.liveL, state.liveT = Clamp(l, 8191), Clamp(t, 8191)
         state.liveW, state.liveH = Clamp(w, 8191), Clamp(h, 8191)
     end
+end
+
+-- The picture of a map used to need M once on every floor; until then the window had nothing to put the player on. Now
+-- the hidden small map is shown big in the middle of the screen for about a second, once per floor and never in a fight,
+-- and copied from there. HdRMapModDB.photos remembers which floors are done.
+local function Photos()
+    HdRMapModDB = HdRMapModDB or {}
+    HdRMapModDB.photos = HdRMapModDB.photos or {}
+    return HdRMapModDB.photos
+end
+
+local function ShotEnd()
+    local s = shot
+    if not s then return end
+    shot = nil
+    s.small:SetAlpha(0)
+    s.small:SetScale(0.01)
+    s.small:SetFrameStrata(s.strata or "MEDIUM")
+    if s.panel then s.panel:SetFrameStrata(s.panelStrata or "MEDIUM") end
+    if s.point[1] then
+        s.small:ClearAllPoints()
+        s.small:SetPoint(unpack(s.point, 1, 5))
+    end
+end
+
+local function ShotStart(small, id)
+    local w, h = Plain(small:GetWidth()), Plain(small:GetHeight())
+    if not (w and h) or w < 50 or h < 50 then return false end
+    local journal = _G.ForeverDungeonJournalFrame
+    local panel = journal and journal.dungeonMapPanel
+    shot = { small = small, id = id, panel = panel, strata = small:GetFrameStrata(),
+        panelStrata = panel and panel:GetFrameStrata(), point = { small:GetPoint(1) } }
+    small:SetFrameStrata("FULLSCREEN_DIALOG")
+    if panel then panel:SetFrameStrata("FULLSCREEN_DIALOG") end
+    small:SetScale(math.min(UIParent:GetHeight() * 0.8 / h, UIParent:GetWidth() * 0.8 / w))
+    small:ClearAllPoints()
+    small:SetPoint("CENTER", UIParent, "CENTER")
+    small:SetAlpha(1)
+    return true
+end
+
+local shotId, shotSince, shotTries = nil, 0, {}
+-- true while the map is ready to be copied; the caller copies it like any other map.
+local function TakeShot(now, open)
+    local small = _G.ForeverDungeonJournalSmallMap
+    local id = here31 and here31.id
+    local fine = id and not open and not InCombatLockdown() and small and small:IsVisible() and view and view.id == id
+        and smallIsOurs and smallMode == "hidden"
+    if not fine or (shot and shot.id ~= id) then ShotEnd(); shotId = nil; return false end
+    if shot then return true end
+    if Photos()[id] or (shotTries[id] or 0) >= 3 then return false end
+    -- The window needs a moment after we enter; a floor that only flashes by is not worth a picture.
+    if shotId ~= id then shotId, shotSince = id, now end
+    if now - shotSince < 4 then return false end
+    shotTries[id] = (shotTries[id] or 0) + 1
+    if not ShotStart(small, id) then return false end
+    Say("taking a picture of this map for monitor 2. Only once per floor.")
+    return true
 end
 
 -- Showing the plan ----------------------------------------------------------------------------------------------------
@@ -574,7 +673,7 @@ barText:SetText("HdR Map Mod")
 local closed = false   -- closed with x until the map is opened again
 local function Flip(by)
     local d = state.map and ns.Dungeons[state.map]
-    if d and state.instance then state.page = (state.page - 1 + by) % #d.pages + 1 end
+    if d and state.instance then state.page = (state.page - 1 + by) % #d.pages + 1; slowAt = 0 end
 end
 local function BarButton(text, width, right, click)
     local b = CreateFrame("Button", nil, bar, "UIPanelButtonTemplate")
@@ -643,15 +742,34 @@ end
 local PREFIX = "HdRMapMod"
 local rooms = {}       -- [full name] = { iid, page, x, y, time } as members with this addon sent it
 local sentText, sentTime = nil, 0
+local groupBlocked = false   -- the game refuses messages between addons here
+local groupSaid = false      -- already told in this dungeon
+
+-- What the game answered to a message: sent, refused by its lockdown, or anything else (sent too often...).
+local function SendAnswer(ok, result)
+    if not ok then return "failed" end
+    result = Plain(result)
+    if result == nil or result == true or result == 0 then return "sent" end
+    local codes = Enum and Enum.SendAddonMessageResult
+    if result == (codes and codes.AddOnMessageLockdown or 11) then return "blocked" end
+    return "failed"
+end
 
 -- Tell the group which room we are in: when it changes, and every 10 seconds.
 local function SendRoom(now)
-    if not (state.instance and state.hasPos) or not IsInGroup() then sentText = nil; return end
+    if not (state.instance and state.hasPos) or not IsInGroup() then sentText, groupBlocked = nil, false; return end
     local text = ("%d:%d:%d:%d"):format(state.map, state.page, Clamp(state.x * 1000, 1000), Clamp(state.y * 1000, 1000))
     if now - sentTime < (text == sentText and 10 or 1) then return end
     sentText, sentTime = text, now
     local channel = IsInGroup(LE_PARTY_CATEGORY_INSTANCE or 2) and "INSTANCE_CHAT" or IsInRaid() and "RAID" or "PARTY"
-    pcall(C_ChatInfo.SendAddonMessage, PREFIX, text, channel)
+    local answer = SendAnswer(pcall(C_ChatInfo.SendAddonMessage, PREFIX, text, channel))
+    groupBlocked = answer == "blocked"
+    if answer == "failed" then sentText = nil end   -- try again in a second
+    -- With DungeonJournal's map up the group is not shown anyway.
+    if groupBlocked and not groupSaid and not here31 then
+        groupSaid = true
+        Say("the game blocks messages between addons here, so your group cannot be shown on the map. Your own room still works, and the group comes back by itself if the game allows it again.")
+    end
 end
 
 local function ReadRoom(prefix, text, _, sender)
@@ -722,7 +840,12 @@ local function ScanStep(now)
     if copy.phase == "idle" or copy.phase == "done" then
         scan.at = scan.at + 1
         local item = scan.list[scan.at]
-        if not item then ScanStop("all dungeon maps are saved."); return end
+        if not item then
+            HdRMapModDB = HdRMapModDB or {}
+            HdRMapModDB.plans = true
+            ScanStop("all dungeon maps are saved.")
+            return
+        end
         state.scan = math.floor((scan.at - 1) * 100 / #scan.list)
         PlacePlan(nil)
         DrawPage(item[1], item[2])
@@ -757,8 +880,14 @@ local function UpdateMap(now, dungeon)
     end
     SetVisible(cover, planned)
 
+    if copy.phase == "done" and copy.photo then
+        Photos()[copy.photo] = true
+        copy.photo = nil
+        ShotEnd()
+    end
     local key, id
-    if journalOnMap then key, id = "j" .. here31.id, here31.id
+    if TakeShot(now, open) then key, id = "j" .. here31.id, here31.id
+    elseif journalOnMap then key, id = "j" .. here31.id, here31.id
     elseif planned then key, id = "p" .. state.map .. ":" .. state.page, state.map
     elseif open and state.instance and not dungeon then key, id = "i" .. (state.map or 0), state.map
     elseif open and not state.instance then id = Plain(WorldMapFrame:GetMapID()); key = id and "m" .. id end
@@ -772,8 +901,9 @@ local function UpdateMap(now, dungeon)
     local kind = key:sub(1, 1)
     if key ~= copy.key or (copy.phase == "done" and kind == "i" and now - copy.time >= 3) then
         local last = copied[key]
-        if kind == "j" and not (last and now - last < 30) then
+        if kind == "j" and (shot or not (last and now - last < 30)) then
             CopyStart(now, key, true, id, JOURNAL_PAGE, PictureRect, nil, HideDot)
+            copy.photo = id
         elseif last and kind ~= "i" and now - last < (planned and 300 or 30) then
             CopyStop()
             copy = { phase = "done", key = key, time = now }
@@ -795,6 +925,7 @@ end
 
 local function Sleep()
     CopyStop()
+    ShotEnd()
     state.capture = false
     cover:Hide()
     strip:Hide()
@@ -816,10 +947,29 @@ local function Announce()
     end
 end
 
+-- The place (instance, room, group in a dungeon) comes from names and messages: ten looks a second are enough.
+-- The position outdoors, DungeonJournal's dot and the maps stay at the full rate.
+local SLOW = 0.1
+local dungeon
+
+-- DungeonJournal has a map here but no position (it cannot measure every place): after a few seconds the window gets our
+-- plan with the room you are in, if the plans were saved with /hdrmap scan. The live dot takes over as soon as it is back.
+local dotAt = {}
+local function RoomInstead(now)
+    if here31.x or here31.instance ~= dotAt.instance then dotAt = { instance = here31.instance, time = now } end
+    return not here31.x and now - dotAt.time > 5 and state.hasPos and dungeon and HdRMapModDB and HdRMapModDB.plans and not shot
+end
+
 local function Update()
     local now = GetTime()
-    state.instance = IsInInstance() and true or false
-    Announce()
+    local slow = now >= slowAt
+    if slow then
+        slowAt = now + SLOW
+        local inside = IsInInstance() and true or false
+        if inside ~= state.instance then groupSaid, groupBlocked = false, false end
+        state.instance = inside
+        Announce()
+    end
     if state.instance or scan or StaysAwake() then
         outsideSince = nil
     else
@@ -827,18 +977,20 @@ local function Update()
         outsideSince = outsideSince or now
         if now - outsideSince > 3 then Sleep(); return end
     end
-    state.hasPos, state.facing = false, nil
-    local dungeon
     if state.instance then
-        state.map = Plain((select(8, GetInstanceInfo())))
-        dungeon = state.map and ns.Dungeons[state.map]
-        if dungeon then
-            local x, y = UpdateRoom(state.map, dungeon)
-            if x then state.hasPos, state.x, state.y = true, x, y end
-        else
-            state.page = 0
+        if slow then
+            state.hasPos, state.facing = false, nil
+            state.map = Plain((select(8, GetInstanceInfo())))
+            dungeon = state.map and ns.Dungeons[state.map]
+            if dungeon then
+                local x, y = UpdateRoom(state.map, dungeon)
+                if x then state.hasPos, state.x, state.y = true, x, y end
+            else
+                state.page = 0
+            end
         end
     else
+        state.hasPos, state.facing, dungeon = false, nil, nil
         roomInstance = nil
         state.map = Plain(C_Map.GetBestMapForUnit("player"))
         local pos = state.map and C_Map.GetPlayerMapPosition(state.map, "player")
@@ -849,20 +1001,20 @@ local function Update()
         end
         state.facing = Plain(GetPlayerFacing())
     end
-    UpdateParty(now)
-    SendRoom(now)
+    if slow or not state.instance then UpdateParty(now) end
+    if slow then SendRoom(now) end
     if scan and state.instance then ScanStop("stopped, you entered an instance.") end
     if scan then state.liveW = nil; ScanStep(now) else UpdateMap(now, dungeon) end
     -- Where DungeonJournal has a map, the window shows its picture with its dot instead of our plan and room.
     local map, page, hasPos, x, y = state.map, state.page, state.hasPos, state.x, state.y
-    if state.instance and here31 and not scan then
+    if state.instance and here31 and not scan and not RoomInstead(now) then
         state.map, state.page, state.hasPos = here31.id, JOURNAL_PAGE, here31.x ~= nil
         state.x, state.y = here31.x or x, here31.y or y
         state.stale = here31.x and here31.stale
-        for i = 1, 4 do party[i].class = 0 end
+        state.noParty = true
     end
     Send(state)
-    state.map, state.page, state.hasPos, state.x, state.y, state.stale = map, page, hasPos, x, y, nil
+    state.map, state.page, state.hasPos, state.x, state.y, state.stale, state.noParty = map, page, hasPos, x, y, nil, nil
 end
 
 local elapsed = 0
@@ -874,6 +1026,7 @@ strip:SetScript("OnUpdate", function(_, dt)
 end)
 strip:SetScript("OnEvent", function(_, event, ...)
     if event == "CHAT_MSG_ADDON" then ReadRoom(...); return end
+    slowAt = 0
     if event == "PLAYER_ENTERING_WORLD" then HookJournal(); WantSmallMap(); Wake() end
     Layout()
 end)
@@ -884,15 +1037,37 @@ strip:RegisterEvent("DISPLAY_SIZE_CHANGED")
 strip:RegisterEvent("UI_SCALE_CHANGED")
 Layout()
 
+-- What the menu shows.
+function ns.Info()
+    local name = state.instance and Plain((GetInstanceInfo())) or nil
+    return { on = enabled, world = StaysAwake(), small = smallMode == "shown", inside = state.instance, place = type(name) == "string" and name or nil,
+        exact = here31 ~= nil and here31.x ~= nil, room = state.hasPos and not here31, journal = Journal() ~= nil,
+        plans = HdRMapModDB and HdRMapModDB.plans or false }
+end
+
 SLASH_HDRMAPMOD1 = "/hdrmap"
 SlashCmdList.HDRMAPMOD = function(msg)
     msg = (msg or ""):lower():match("^%s*(.-)%s*$")
+    if (msg == "scan" or msg == "world") and not enabled then
+        enabled = true
+        Say("was off, now it is on again.")
+    end
+    if msg == "" or msg == "menu" then ns.ToggleMenu(); return end
+    if msg == "quick" then ns.ToggleQuick(); return end
+    if msg == "help" then Say("commands:"); ns.PrintCommands(); return end
     if msg == "scan" then ScanStart(); Wake(); return end
     if msg == "world" then
         HdRMapModDB = HdRMapModDB or {}
         HdRMapModDB.world = not HdRMapModDB.world
         Wake()
         Say(HdRMapModDB.world and "awake everywhere, with live zone maps." or "sleeps outside dungeons.")
+        return
+    end
+    if msg == "photo" then
+        HdRMapModDB = HdRMapModDB or {}
+        HdRMapModDB.photos = {}
+        shotTries, shotId = {}, nil
+        Say("the pictures of the dungeon maps will be taken again, a few seconds after you enter each floor.")
         return
     end
     if msg == "small" then
@@ -910,14 +1085,24 @@ SlashCmdList.HDRMAPMOD = function(msg)
         Wake()
     end
     local seen = 0
-    for i = 1, 4 do if (party[i].class or 0) > 0 then seen = seen + 1 end end
+    for i = 1, 4 do if not (state.instance and here31) and (party[i].class or 0) > 0 then seen = seen + 1 end end
+    if state.instance and groupBlocked and not here31 then
+        Say("your group is not shown: the game blocks messages between addons here right now.")
+    end
     if state.instance then
         Say(here31 and ("DungeonJournal's map is on the second monitor, %s."):format(
                 here31.x and ("live position %.1f, %.1f"):format(here31.x * 100, here31.y * 100) or "but DungeonJournal shows no position now")
             or Journal() and "DungeonJournal found, but it has not shown a map here yet. Open and close the map (M) once."
             or "DungeonJournal not found: showing the plan and your room.")
+        local db = _G.ForeverDungeonJournalDB
+        if Journal() and type(db) == "table" and db.livePositionOff == true then
+            Say("the live position is switched off in DungeonJournal's settings. Switch it on there.")
+        end
+        if not (HdRMapModDB and HdRMapModDB.plans) then
+            Say("for places where DungeonJournal has no position, type /hdrmap scan once in a city, with the HdR Map Mod window on MAP.")
+        end
     end
-    Say(("%s, map %s%s, %s, %d group members on this map. Commands: /hdrmap scan, /hdrmap small, /hdrmap world, /hdrmap on, /hdrmap off"):format(
+    Say(("%s, map %s%s, %s, %d group members on this map."):format(
         strip:IsShown() and "on" or enabled and "sleeping until you enter a dungeon" or "off", tostring(state.map), state.instance and "/" .. state.page or "",
         state.instance and "area '" .. (roomText or "") .. "' " .. (state.hasPos and "known" or "unknown")
             or (state.hasPos and ("%.1f, %.1f"):format(state.x * 100, state.y * 100) or "no position"), seen))

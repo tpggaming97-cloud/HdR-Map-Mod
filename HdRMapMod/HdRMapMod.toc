@@ -1,10 +1,13 @@
 ## Interface: 16001
-## Title: |cfff6a24eHdR|r Map Mod
+## Title: |cfff2a154HdR|r Map Mod
 ## Notes: Dungeon maps with bosses on M, and your position for the HdR Map Mod window on your second monitor.
 ## Author: HdR
-## Version: 5.4
+## Version: 2.0
+## IconTexture: Interface\AddOns\HdRMapMod\logo_w
+## AddonCompartmentFunc: HdRMapMod_Toggle
 ## SavedVariables: HdRMapModDB
 ## OptionalDeps: ForeverDungeonJournal
 
 Dungeons.lua
 HdRMapMod.lua
+Menu.lua
