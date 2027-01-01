@@ -16,7 +16,7 @@ Are două părți, și îți trebuie amândouă:
 3. Opțional, dar recomandat: instalează și [DungeonJournal](https://www.curseforge.com/wow/addons/dungeonjournal). Fără el nu ai poziția live în dungeon, doar planul și, unde se poate, camera în care ești.
 4. Pornește jocul și verifică la **AddOns** că `HdR Map Mod` e bifat.
 5. În opțiunile jocului, pune afișarea pe **Windowed** sau **Windowed (Fullscreen)**.
-6. Deschide `HdR Map Mod.cmd` și pornește **Open by itself in dungeons**. Programul se ascunde lângă ceas.
+6. Deschide `HdR Map Mod.cmd` și pornește **Open by itself in dungeons**. Poți lăsa meniul deschis sau îl ascunzi lângă ceas: **X**, apoi **No, just hide it until a dungeon**.
 
 Verificare: scrie `/hdrmap` în chat. Se deschide fereastra addonului, iar în **Home** trebuie să scrie `On, asleep until you enter a dungeon`.
 

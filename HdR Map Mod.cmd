@@ -61,6 +61,8 @@ namespace MinimapMonitor2
         [DllImport("user32.dll")] public static extern IntPtr SetThreadDpiAwarenessContext(IntPtr ctx);
         [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
         [DllImport("user32.dll")] public static extern bool ReleaseCapture();
+        [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int how);
+        [DllImport("kernel32.dll")] public static extern IntPtr GetConsoleWindow();
         [DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr h, int msg, IntPtr w, IntPtr l);
         [DllImport("dwmapi.dll")] public static extern int DwmSetWindowAttribute(IntPtr h, int what, ref int value, int size);
     }
@@ -78,6 +80,9 @@ namespace MinimapMonitor2
                 false, System.Threading.EventResetMode.AutoReset, "HdRMapMod.Open", out first))
             {
                 if (!first) { wake.Set(); return; }
+                // Fereastra neagra a PowerShell nu arata nimic, iar inchiderea ei ar opri programul.
+                IntPtr console = Native.GetConsoleWindow();
+                if (console != IntPtr.Zero) Native.ShowWindow(console, 0);
                 Application.EnableVisualStyles();
                 Application.Run(new MirrorForm(wake));
             }
@@ -377,6 +382,7 @@ namespace MinimapMonitor2
             settings.Add(new Spot("close", 536, 26, 44, 44));
             ask.Add(new Spot("yes", 120, 290, 170, 58));
             ask.Add(new Spot("no", 310, 290, 170, 58));
+            ask.Add(new Spot("hide", 120, 364, 360, 50));   // doar cu modul automat pornit
         }
 
         public Page Page
@@ -400,7 +406,7 @@ namespace MinimapMonitor2
         string Hit(Point p)
         {
             PointF q = ToPage(p);
-            foreach (Spot b in Now) if (b.Box.Contains(q)) return b.Id;
+            foreach (Spot b in Now) if (b.Box.Contains(q) && (b.Id != "hide" || Auto)) return b.Id;
             return null;
         }
 
@@ -591,11 +597,18 @@ namespace MinimapMonitor2
             Theme.DrawText(g, "Do you want to close the app?", 28, FontStyle.Regular, Theme.Text, new RectangleF(20, 196, 560, 50), StringAlignment.Center);
             foreach (Spot s in ask)
             {
+                if (s.Id == "hide")
+                {
+                    if (!Auto) continue;
+                    Theme.DrawBox(g, s.Box, 8, Theme.Card, hover == s.Id ? Theme.Orange : Theme.Line);
+                    Theme.DrawText(g, "No, just hide it until a dungeon", 18, FontStyle.Regular, Theme.Text, s.Box, StringAlignment.Center);
+                    continue;
+                }
                 bool yes = s.Id == "yes";
                 Theme.DrawBox(g, s.Box, 8, yes ? Theme.Orange : Theme.Card, yes || hover == s.Id ? Theme.Orange : Theme.Line);
                 Theme.DrawText(g, yes ? "Yes" : "No", 21, yes ? FontStyle.Bold : FontStyle.Regular, yes ? Theme.Dark : Theme.Text, s.Box, StringAlignment.Center);
             }
-            Theme.DrawText(g, "Enter = Yes     Esc = No", 14, FontStyle.Regular, Theme.Muted, new RectangleF(20, 370, 560, 30), StringAlignment.Center);
+            Theme.DrawText(g, "Enter = Yes     Esc = No", 14, FontStyle.Regular, Theme.Muted, new RectangleF(20, 428, 560, 30), StringAlignment.Center);
         }
     }
 
@@ -782,7 +795,7 @@ namespace MinimapMonitor2
         readonly System.Threading.EventWaitHandle wake;
         readonly NotifyIcon tray = new NotifyIcon();
         readonly ToolStripMenuItem autoItem = new ToolStripMenuItem("Auto in dungeons");
-        bool auto, inDungeon, allowShow = true, quiet, begun;
+        bool auto, inDungeon, quiet, begun;
         int autoCount;
         bool scanOpened, scanWasHidden;      // harta deschisa singura cat addonul salveaza dungeon-urile
         DateTime nextSearch = DateTime.MinValue;
@@ -803,7 +816,6 @@ namespace MinimapMonitor2
             LoadConfig();
             BuildMenu();
             BuildTray();
-            allowShow = !auto;
             timer.Interval = 250;
             timer.Tick += delegate { Tick(); };
             live.Interval = 500;
@@ -816,18 +828,6 @@ namespace MinimapMonitor2
             Begin();
         }
 
-        // Cu modul automat pornit, programul incepe ascuns.
-        protected override void SetVisibleCore(bool value)
-        {
-            if (value && !allowShow)
-            {
-                if (!IsHandleCreated) CreateHandle();
-                BeginInvoke(new MethodInvoker(Begin));
-                value = false;
-            }
-            base.SetVisibleCore(value);
-        }
-
         // In dungeon fereastra apare fara sa ia mouse-ul sau tastele de la joc.
         protected override bool ShowWithoutActivation { get { return quiet; } }
 
@@ -835,12 +835,12 @@ namespace MinimapMonitor2
         {
             if (begun) return;
             begun = true;
+            if (WindowState != FormWindowState.Normal) WindowState = FormWindowState.Normal;   // pornit din start /min
             tray.Visible = true;
             Tick();
             if (!placed) PlaceOn(PickScreen());
             timer.Start();
             live.Start();
-            if (auto) TrayTip();
         }
 
         void BuildTray()
@@ -873,8 +873,8 @@ namespace MinimapMonitor2
 
         void OpenByHand()
         {
-            allowShow = true;
             Show();
+            if (WindowState != FormWindowState.Normal) WindowState = FormWindowState.Normal;
             Activate();
         }
 
@@ -890,8 +890,7 @@ namespace MinimapMonitor2
             autoItem.Checked = on;
             inDungeon = false; autoCount = 0;
             SaveConfig();
-            if (on) { HideAway(); TrayTip(); }
-            else OpenByHand();
+            if (!Visible) OpenByHand();
         }
 
         // Doua citiri la fel, ca o citire ratata sa nu inchida harta.
@@ -937,7 +936,6 @@ namespace MinimapMonitor2
             try
             {
                 SetMode(Mode.Map);
-                allowShow = true;
                 Show();
                 // Deasupra celorlalte ferestre de pe monitorul 2, dar fara sa devina activa.
                 Native.SetWindowPos(Handle, new IntPtr(-1), 0, 0, 0, 0, 0x13);
@@ -968,6 +966,7 @@ namespace MinimapMonitor2
             else if (id == "settings") menu.Page = Page.Settings;
             else if (id == "close") menu.Page = Page.Confirm;
             else if (id == "yes") Close();
+            else if (id == "hide") { HideAway(); TrayTip(); }
             else if (id == "no" || id == "home") menu.Page = Page.Home;
             else if (id == "ontop") { onTop = !onTop; SaveConfig(); }
             else if (id == "help") { help = !help; SaveConfig(); }
