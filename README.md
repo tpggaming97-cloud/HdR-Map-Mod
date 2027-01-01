@@ -1,5 +1,7 @@
 # HdR Map Mod
 
+![v2.0 beta - Updated on: 1st January 2027](docs/version.svg)
+
 Harta de dungeon din World of Warcraft: Forever, cu bossii și poziția ta live, pe al doilea monitor. Apare singură când intri într-un dungeon și se ascunde când ieși.
 
 Are două părți, și îți trebuie amândouă:
