@@ -16,7 +16,7 @@ Are două părți, și îți trebuie amândouă:
 3. Opțional, dar recomandat: instalează și [DungeonJournal](https://www.curseforge.com/wow/addons/dungeonjournal). Fără el nu ai poziția live în dungeon, doar planul și, unde se poate, camera în care ești.
 4. Pornește jocul și verifică la **AddOns** că `HdR Map Mod` e bifat.
 5. În opțiunile jocului, pune afișarea pe **Windowed** sau **Windowed (Fullscreen)**.
-6. Deschide `HdR Map Mod.cmd` și apasă **AUTO IN DUNGEONS**. Programul se ascunde lângă ceas.
+6. Deschide `HdR Map Mod.cmd` și pornește **Open by itself in dungeons**. Programul se ascunde lângă ceas.
 
 Verificare: scrie `/hdrmap` în chat. Se deschide fereastra addonului, iar în **Home** trebuie să scrie `On, asleep until you enter a dungeon`.
 
@@ -99,7 +99,7 @@ La primul **Minimap** dai click pe centrul minimapului și tragi până la margi
 | Problema | Ce încerci |
 | --- | --- |
 | `/hdrmap` nu răspunde | Addonul nu e bifat la AddOns. Bifează-l și dă `/reload`. |
-| Monitorul 2 rămâne gol în dungeon | Deschide `HdR Map Mod.cmd` și verifică să fie **AUTO IN DUNGEONS: ON**. Jocul nu trebuie să fie minimizat. |
+| Monitorul 2 rămâne gol în dungeon | Deschide `HdR Map Mod.cmd` și verifică să fie pornit **Open by itself in dungeons**. Jocul nu trebuie să fie minimizat. |
 | Harta apare, dar nu se actualizează | După un update, închide programul, deschide-l din nou și dă `/reload` în joc. |
 | Nu apare punctul | Vezi dacă DungeonJournal îl arată pe `M` și dacă „Disable Live Position” e nebifat. |
 | Harta e neclară | Deschide `M` cât mai mare, fără zoom, ține-l o secundă și închide-l. |
