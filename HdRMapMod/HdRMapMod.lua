@@ -856,7 +856,7 @@ end
 local function ScanStart()
     if scan then ScanStop("stopped."); return end
     if InCombatLockdown() or state.instance then Say("start this outside dungeons and out of combat."); return end
-    scan = { at = 0, list = {} }
+    scan = { at = 0, list = {}, from = GetTime() + 2 }   -- the window needs a moment to open its map
     local ids = {}
     for iid in pairs(ns.Dungeons) do ids[#ids + 1] = iid end
     table.sort(ids)
@@ -864,11 +864,12 @@ local function ScanStart()
         for page = 1, #ns.Dungeons[iid].pages do scan.list[#scan.list + 1] = { iid, page } end
     end
     CopyStop()
-    Say("saving " .. #scan.list .. " dungeon maps, about a minute and a half. Keep the HdR Map Mod window on MAP and do not cover the game. Type /hdrmap scan again to stop.")
+    Say("saving " .. #scan.list .. " dungeon maps, about a minute and a half. Keep the HdR Map Mod program open (it switches to the map by itself) and do not cover the game. Type /hdrmap scan again to stop.")
 end
 
 local function ScanStep(now)
     if InCombatLockdown() then ScanStop("stopped, you are in combat. Type /hdrmap scan to start again."); return end
+    if now < scan.from then state.scan, state.capture = 0, false; return end
     if copy.phase == "idle" or copy.phase == "done" then
         scan.at = scan.at + 1
         local item = scan.list[scan.at]

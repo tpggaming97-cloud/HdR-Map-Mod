@@ -474,7 +474,9 @@ namespace MinimapMonitor2
         readonly NotifyIcon tray = new NotifyIcon();
         readonly ToolStripMenuItem autoItem = new ToolStripMenuItem("Auto in dungeons");
         bool auto, inDungeon, allowShow = true, quiet, begun;
-        int autoCount, peekWait;
+        int autoCount;
+        bool scanOpened, scanWasHidden;      // harta deschisa singura cat addonul salveaza dungeon-urile
+        DateTime nextSearch = DateTime.MinValue;
         DateTime heard = DateTime.MinValue;
         IntPtr iconHandle = IntPtr.Zero;
 
@@ -495,7 +497,7 @@ namespace MinimapMonitor2
             allowShow = !auto;
             timer.Interval = 250;
             timer.Tick += delegate { Tick(); };
-            live.Interval = 30;
+            live.Interval = 500;
             live.Tick += delegate { LiveTick(); };
         }
 
@@ -608,6 +610,28 @@ namespace MinimapMonitor2
             autoCount = 0;
             inDungeon = l.InInstance;
             if (!inDungeon) { HideAway(); return; }
+            if (!AwayFromGame())
+            {
+                tray.ShowBalloonTip(5000, "HdR Map Mod", "No second monitor found, so the map stays hidden. Double-click this icon to open it anyway.", ToolTipIcon.None);
+                return;
+            }
+            ShowQuiet();
+        }
+
+        // Singura, harta nu are voie sa acopere jocul: alt monitor sau deloc.
+        bool AwayFromGame()
+        {
+            if (!mapFull || src == IntPtr.Zero) return true;
+            Screen[] all = Screen.AllScreens;
+            string game = Screen.FromHandle(src).DeviceName;
+            if (all[PickScreen()].DeviceName != game) return true;
+            for (int i = 0; i < all.Length; i++) if (all[i].DeviceName != game) { screenIndex = i; return true; }
+            return false;
+        }
+
+        // Harta apare deasupra, fara sa ia mouse-ul sau tastele de la joc.
+        void ShowQuiet()
+        {
             quiet = true;
             try
             {
@@ -641,6 +665,8 @@ namespace MinimapMonitor2
         {
             EndSelect();
             mode = m;
+            // Doar harta are nevoie de pozitie fluida; in rest ajunge o privire de doua ori pe secunda.
+            live.Interval = m == Mode.Map ? 30 : 500;
             menu.Confirm = false;
             menu.Visible = m == Mode.Menu;
             if (m != Mode.Menu && !quiet) Focus();
@@ -660,6 +686,9 @@ namespace MinimapMonitor2
             }
             if (src == IntPtr.Zero)
             {
+                // Cautarea trece prin toate ferestrele din Windows: o data la doua secunde ajunge.
+                if (DateTime.UtcNow < nextSearch) return;
+                nextSearch = DateTime.UtcNow.AddSeconds(2);
                 IntPtr found = FindGame(Handle);
                 if (found == IntPtr.Zero) { SetStatus("Waiting for WoW to start..."); return; }
                 int hr = Native.DwmRegisterThumbnail(Handle, found, out thumb);
@@ -703,16 +732,29 @@ namespace MinimapMonitor2
             if (src == IntPtr.Zero || Native.IsIconic(src)) return;
             if (mode != Mode.Map)
             {
-                // Aici ne intereseaza doar daca ai intrat intr-un dungeon: de doua ori pe secunda ajunge.
-                if (!auto || ++peekWait < 16) return;
-                peekWait = 0;
-                AutoStep(PeekLink());
+                Link peek = PeekLink();
+                if (peek != null && peek.Scan < 0) scanOpened = false;
+                if (peek != null && peek.Scan >= 0 && !scanOpened && select == null && AwayFromGame())
+                {
+                    // /hdrmap scan: hartile se salveaza doar cu harta deschisa, deci o deschidem noi.
+                    scanOpened = true; scanWasHidden = !Visible;
+                    linkTime = DateTime.UtcNow;
+                    ShowQuiet();
+                    return;
+                }
+                AutoStep(peek);
                 return;
             }
             Link seen = ReadLink();
             AutoStep(seen);
             if (mode != Mode.Map) return;
             bool now = (DateTime.UtcNow - linkTime).TotalSeconds < 3;
+            if (scanOpened && (!now || (seen != null && seen.Scan < 0)))
+            {
+                scanOpened = false;
+                if (scanWasHidden) HideAway(); else SetMode(Mode.Menu);
+                return;
+            }
             if (now != linked) { linked = now; UpdateThumb(); Invalidate(); }
             if (link != null && link.HasPos && !Dungeon) MoveArrow();
             if (link != null) MoveMates();
@@ -1341,7 +1383,7 @@ namespace MinimapMonitor2
                     mapFull = a[6] == "1" || winW <= 0 || winH <= 0;
                 }
             }
-            catch (Exception) { haveRegion = false; }
+            catch (Exception) { haveRegion = side > 0; }   // ce s-a citit pana aici ramane bun
         }
 
         void SaveConfig()

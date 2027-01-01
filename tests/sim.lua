@@ -198,7 +198,7 @@ do
   SlashCmdList.HDRMAPMOD("on"); check(db.on == true, "on does not bring the position back")
   attached, shown[small] = false, false; inst = false; run("x", 5)
   -- X while all maps are being saved stops it
-  SlashCmdList.HDRMAPMOD("scan"); run("scanx", 20); check(shown[plan], "scan shows nothing")
+  SlashCmdList.HDRMAPMOD("scan"); run("scanx", 40); check(shown[plan], "scan shows nothing")
   for _, b in ipairs(frames) do if b.text == "X" then b.scripts.OnClick() end end
   local seen = 0; for _ = 1, 30 do run("scanx", 1); if shown[plan] then seen = seen + 1 end end
   check(seen == 0, "the plan comes back after X"); if seen > 0 then SlashCmdList.HDRMAPMOD("scan") end
