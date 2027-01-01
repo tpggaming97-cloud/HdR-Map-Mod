@@ -72,24 +72,27 @@ Poți alege comenzile din el, mărimea, distanța, câte stau pe un rând, orien
 
 ## Programul
 
-Pagina inițială are **MINIMAP** (minimapul din joc, mărit), **MAP** (harta live), **AUTO IN DUNGEONS** și **CLOSE**. Când e ascuns, îl deschizi cu dublu click pe iconița de lângă ceas; cu click dreapta poți opri modul automat sau închide programul.
+Meniul e o fereastră mică, pe care o muți trăgând de partea de sus. Are **Minimap** (minimapul din joc, mărit), **Map** (harta live), **Open by itself in dungeons** (modul automat), **Show on** (monitorul) și setările, pe butonul de lângă X. Când e ascuns, îl deschizi cu dublu click pe iconița de lângă ceas; cu click dreapta poți opri modul automat sau închide programul.
 
-La primul **MINIMAP** dai click pe centrul minimapului și tragi până la marginea lui.
+La primul **Minimap** dai click pe centrul minimapului și tragi până la marginea lui.
 
 | Tastă | Acțiune |
 | --- | --- |
 | `1` / `2` | Minimap / Map |
 | `A` | În meniu: modul automat pornit / oprit |
+| `S` | În meniu: setări |
 | Rotița, `+`, `-` | Zoom |
+| `Ctrl` + rotița | Harta: mai mare / mai mică (în setări poți inversa cu rotița simplă) |
+| `P` | Harta: următoarea mărime presetată |
 | `R` sau dublu click | Harta: fereastră / tot monitorul |
 | `PageUp` / `PageDown` | Alt etaj, pe planurile de rezervă |
-| `S` | Alege din nou minimapul |
+| `S` | În Minimap: alege din nou minimapul |
 | Săgeți | Mută zona minimapului |
 | `M` | Alt monitor |
 | `H` | Ascunde textul |
 | `Esc` | Meniu, apoi închidere |
 
-Harta se redimensionează trăgând de margini sau colțuri. Când e fereastră, o muți trăgând de interior. Mărimea și locul se salvează.
+În setări alegi mărimea hărții (Full, Large, Medium, Small), locul ei pe monitor, ce face rotița și dacă stă peste celelalte ferestre. Harta se redimensionează și trăgând de margini sau colțuri. Când e fereastră, o muți trăgând de interior. Mărimea și locul se salvează.
 
 ## Dacă nu merge
 
