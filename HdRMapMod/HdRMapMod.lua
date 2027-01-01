@@ -90,6 +90,7 @@ local function ToBits()
 end
 
 local state = { seq = 0, page = 0 }
+local enabled = true               -- /hdrmap on, /hdrmap off
 local slowAt = 0                   -- when the place is looked at again (see Update)
 local party = { {}, {}, {}, {} }   -- party1..4: class (0 = not shown), x, y on the map being sent
 
@@ -466,13 +467,33 @@ end
 local smallMode = "hidden"    -- /hdrmap small: "hidden" or "shown"
 local smallIsOurs = false
 local shot                    -- the small map while it is shown big for its picture (see TakeShot)
-local function WantSmallMap()
-    if not (Journal() and IsInInstance()) then return end
+local function SetOurs(ours)
+    smallIsOurs = ours
+    HdRMapModDB = HdRMapModDB or {}
+    HdRMapModDB.smallOurs = ours or nil   -- a /reload inside a dungeon must not forget it: the map would pop up
+end
+
+-- clicked: a window of the game or of DungeonJournal was just closed. Both switch the small map off when they open, so if it
+-- is on now, the player asked for it. On a loading screen "on" only means that it was on before, whoever did it.
+local function WantSmallMap(clicked)
+    if not (enabled and Journal() and IsInInstance()) then return end
     local db = _G.ForeverDungeonJournalDB
     if type(db) ~= "table" then return end
     if type(db.smallMap) ~= "table" then db.smallMap = {} end
-    smallIsOurs = not db.smallMap.on
+    if not db.smallMap.on then SetOurs(true)
+    elseif clicked then SetOurs(false)
+    else smallIsOurs = HdRMapModDB and HdRMapModDB.smallOurs or false end
     db.smallMap.on = true
+end
+
+-- The addon is switched off: give the small map back as DungeonJournal made it, closed.
+local function ReleaseSmallMap()
+    if not smallIsOurs then return end
+    SetOurs(false)
+    local db = _G.ForeverDungeonJournalDB
+    if type(db) == "table" and type(db.smallMap) == "table" then db.smallMap.on = false end
+    local small = _G.ForeverDungeonJournalSmallMap
+    if small then small:SetAlpha(1) end
 end
 
 -- DungeonJournal's current map: its picture frame, dungeon and floor. It tells every module when it draws one.
@@ -495,7 +516,7 @@ local function HookJournalWindow()
     if journalFrameHooked or type(f) ~= "table" or type(f.HookScript) ~= "function" then return end
     journalFrameHooked = true
     f:HookScript("OnHide", function()
-        if not (WorldMapFrame and WorldMapFrame:IsShown()) then WantSmallMap() end
+        if not (WorldMapFrame and WorldMapFrame:IsShown()) then WantSmallMap(true) end
     end)
 end
 
@@ -506,7 +527,7 @@ local function HookMap()
     if mapHooked or not (WorldMapFrame and WorldMapFrame.HookScript) then return end
     mapHooked = true
     WorldMapFrame:HookScript("OnHide", function()
-        if state.map and journalMap[state.map] then WantSmallMap() end
+        if state.map and journalMap[state.map] then WantSmallMap(true) end
     end)
 end
 
@@ -551,10 +572,14 @@ local function HideDot(hide)
     end
 end
 
+local function ZoomedIn()
+    local journal = _G.ForeverDungeonJournalFrame
+    return journal and (Plain(journal.dungeonMapZoom) or 1) > 1.001
+end
+
 -- The picture on M, when all of it is showing (not zoomed in).
 local function PictureRect()
-    local journal = _G.ForeverDungeonJournalFrame
-    if not view or journal and (Plain(journal.dungeonMapZoom) or 1) > 1.001 then return end
+    if not view or ZoomedIn() then return end
     local l, t, w, h = PixelRect(view.holder)
     if l and w >= 100 and h >= 100 and l > -1 and t > -1 then return l, t, w, h end
 end
@@ -617,7 +642,8 @@ local function ShotEnd()
     s.small:SetAlpha(0)
     s.small:SetScale(0.01)
     s.small:SetFrameStrata(s.strata or "MEDIUM")
-    if s.panel then s.panel:SetFrameStrata(s.panelStrata or "MEDIUM") end
+    -- When M was opened in the meantime, DungeonJournal has already moved its map there: then it is no longer ours to set.
+    if s.panel and s.panel:GetParent() == s.parent then s.panel:SetFrameStrata(s.panelStrata or "MEDIUM") end
     if s.point[1] then
         s.small:ClearAllPoints()
         s.small:SetPoint(unpack(s.point, 1, 5))
@@ -629,7 +655,7 @@ local function ShotStart(small, id)
     if not (w and h) or w < 50 or h < 50 then return false end
     local journal = _G.ForeverDungeonJournalFrame
     local panel = journal and journal.dungeonMapPanel
-    shot = { small = small, id = id, panel = panel, strata = small:GetFrameStrata(),
+    shot = { small = small, id = id, time = GetTime(), panel = panel, parent = panel and panel:GetParent(), strata = small:GetFrameStrata(),
         panelStrata = panel and panel:GetFrameStrata(), point = { small:GetPoint(1) } }
     small:SetFrameStrata("FULLSCREEN_DIALOG")
     if panel then panel:SetFrameStrata("FULLSCREEN_DIALOG") end
@@ -648,8 +674,10 @@ local function TakeShot(now, open)
     local fine = id and not open and not InCombatLockdown() and small and small:IsVisible() and view and view.id == id
         and smallIsOurs and smallMode == "hidden"
     if not fine or (shot and shot.id ~= id) then ShotEnd(); shotId = nil; return false end
+    -- The picture could not be taken (the map was zoomed in meanwhile, for example): never leave the big map standing on the screen.
+    if shot and now - shot.time > 2.5 then ShotEnd(); shotId = nil; return false end
     if shot then return true end
-    if Photos()[id] or (shotTries[id] or 0) >= 3 then return false end
+    if Photos()[id] or (shotTries[id] or 0) >= 2 or ZoomedIn() then return false end
     -- The window needs a moment after we enter; a floor that only flashes by is not worth a picture.
     if shotId ~= id then shotId, shotSince = id, now end
     if now - shotSince < 4 then return false end
@@ -683,7 +711,12 @@ local function BarButton(text, width, right, click)
     b:SetScript("OnClick", click)
     return b
 end
-BarButton("X", 26, -4, function() closed = true; cover:Hide() end)
+local scan, ScanStop
+BarButton("X", 26, -4, function()
+    if scan then ScanStop("stopped. Type /hdrmap scan to start again."); return end
+    closed = true
+    cover:Hide()
+end)
 local nextButton = BarButton(">", 34, -36, function() Flip(1) end)
 local prevButton = BarButton("<", 34, -74, function() Flip(-1) end)
 cover:EnableMouseWheel(true)
@@ -813,8 +846,7 @@ end
 
 -- Saving all maps -----------------------------------------------------------------------------------------------------
 
-local scan
-local function ScanStop(text)
+function ScanStop(text)
     scan, state.scan = nil, nil
     CopyStop()
     cover:Hide()
@@ -915,7 +947,7 @@ local function UpdateMap(now, dungeon)
 end
 
 -- Outside dungeons the addon sleeps: no strip, no updates. /hdrmap world keeps it awake there too (live zone maps).
-local enabled, outsideSince = true, nil
+local outsideSince
 local function StaysAwake() return HdRMapModDB and HdRMapModDB.world or false end
 
 local function Wake()
@@ -1078,10 +1110,12 @@ SlashCmdList.HDRMAPMOD = function(msg)
     end
     if msg == "off" then
         scan, state.scan = nil, nil
-        enabled = false
         Sleep()
+        ReleaseSmallMap()
+        enabled = false
     elseif msg == "on" then
         enabled = true
+        WantSmallMap()
         Wake()
     end
     local seen = 0

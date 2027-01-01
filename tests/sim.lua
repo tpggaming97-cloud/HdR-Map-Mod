@@ -168,6 +168,42 @@ do
   rawset(dot, "IsShown", nil); run("dot-back", 2)
   sub = ""; attached, shown[small] = false, false; run("photo-end", 2)
   print("pictures by themselves, room instead of nothing: ok")
+  -- 2.0.1 ---------------------------------------------------------------------------------------------------------------
+  local db = ForeverDungeonJournalDB.smallMap
+  local function check(ok, text) if not ok then print("FAIL: " .. text); BAD = true end end
+  local function zoning() strip.scripts.OnEvent(strip, "PLAYER_ENTERING_WORLD") end
+  attached, shown[small] = true, true; HdRMapModDB.photos = {}
+  -- a second loading screen or a /reload in the dungeon: the small map we opened stays hidden
+  db.on = false; zoning(); draw(20); combat = true; run("reload", 3); check(alpha == 0, "small map visible after entering")
+  zoning(); scale, alpha = 0.7, 1; run("reload", 3); check(alpha == 0 and scale <= 0.011, "small map pops up after a second loading screen")
+  combat = false
+  -- the journal is zoomed in, so its picture can never be taken: the big map must not stay on the screen
+  ForeverDungeonJournalFrame.dungeonMapZoom = 2; draw(21); run("stuck", 60); local big = 0
+  for _ = 1, 100 do run("stuck", 1); if alpha == 1 then big = big + 1 end end
+  check(big == 0, "a zoomed map is shown for nothing (" .. big .. " of 100)"); ForeverDungeonJournalFrame.dungeonMapZoom = 1
+  rawset(holder, "GetScaledRect", function() end); HdRMapModDB.photos = {}; draw(23); big = 0
+  for _ = 1, 400 do run("stuck", 1); if alpha == 1 then big = big + 1 end end
+  check(alpha == 0 and big > 0 and big < 60, "the big map stays on the screen (" .. big .. " of 400)"); rawset(holder, "GetScaledRect", nil)
+  -- M opened during the picture: DungeonJournal moves its map to M, and we leave it there
+  local panel, panelParent, panelStrata = {}, small, "MEDIUM"
+  panel.GetParent = function() return panelParent end; panel.GetFrameStrata = function() return panelStrata end; panel.SetFrameStrata = function(_, v) panelStrata = v end
+  ForeverDungeonJournalFrame.dungeonMapPanel = panel; HdRMapModDB.photos = {}; draw(22)
+  for _ = 1, 80 do run("M-in-picture", 1); if alpha == 1 then break end end
+  check(alpha == 1, "no picture to interrupt"); panelParent, panelStrata = WorldMapFrame, "FULLSCREEN"; open = true; run("M-in-picture", 3)
+  check(panelStrata == "FULLSCREEN", "DungeonJournal's map on M is put behind (" .. panelStrata .. ")"); open = false
+  ForeverDungeonJournalFrame.dungeonMapPanel = nil
+  -- switched off in a dungeon: the small map is given back, and nothing opens it again
+  db.on = false; zoning(); run("off", 3); SlashCmdList.HDRMAPMOD("off")
+  check(db.on == false and alpha == 1, "off leaves an invisible small map open"); closeM(); check(db.on == false, "off still opens the small map")
+  SlashCmdList.HDRMAPMOD("on"); check(db.on == true, "on does not bring the position back")
+  attached, shown[small] = false, false; inst = false; run("x", 5)
+  -- X while all maps are being saved stops it
+  SlashCmdList.HDRMAPMOD("scan"); run("scanx", 20); check(shown[plan], "scan shows nothing")
+  for _, b in ipairs(frames) do if b.text == "X" then b.scripts.OnClick() end end
+  local seen = 0; for _ = 1, 30 do run("scanx", 1); if shown[plan] then seen = seen + 1 end end
+  check(seen == 0, "the plan comes back after X"); if seen > 0 then SlashCmdList.HDRMAPMOD("scan") end
+  inst = true
+  if not BAD then print("2.0.1 fixes: ok") end
 end
 -- outside dungeons it sleeps, inside it is awake
 HdRMapModDB = nil; open = false; inst = true; strip.scripts.OnEvent(strip, "PLAYER_ENTERING_WORLD"); run("awake", 50)

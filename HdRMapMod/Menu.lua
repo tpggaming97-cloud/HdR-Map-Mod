@@ -214,8 +214,10 @@ for name, frame in pairs(KEYS) do
     owner[name] = b
 end
 
+local bindLater = false   -- the keys changed, or were asked for, in a fight
 local function Bind()
-    if InCombatLockdown() then return end
+    bindLater = InCombatLockdown() and true or false
+    if bindLater then return end
     for name, b in pairs(owner) do
         ClearOverrideBindings(b)
         local key = DB()[name]
@@ -765,6 +767,7 @@ local function KeysPage()
             b.on = false
             b:SetScript("OnKeyDown", nil)
             b:EnableKeyboard(false)
+            ns.StopKey = nil
             Refresh()
         end
         b:EnableKeyboard(false)
@@ -774,7 +777,9 @@ local function KeysPage()
         b:SetScript("OnClick", function()
             if InCombatLockdown() then note:SetText("Not possible in combat.") return end
             if b.on then Stop() return end
+            if ns.StopKey then ns.StopKey() end   -- only one key at a time
             b.on = true
+            ns.StopKey = Stop
             note:SetText(HELP)
             Paint()
             b:EnableKeyboard(true)
@@ -1016,10 +1021,13 @@ local function Welcome()
 end
 
 local login = CreateFrame("Frame")
+login:RegisterEvent("PLAYER_REGEN_DISABLED")
 login:RegisterEvent("PLAYER_LOGIN")
 login:RegisterEvent("PLAYER_REGEN_ENABLED")
 login:SetScript("OnEvent", function(_, event)
-    Bind()
+    -- A fight starts while a page waits for a new key: give the keyboard back at once.
+    if event == "PLAYER_REGEN_DISABLED" then if ns.StopKey then ns.StopKey() end return end
+    if event == "PLAYER_LOGIN" or bindLater then Bind() end
     if event == "PLAYER_LOGIN" then
         ns.MinimapButton()
         C_Timer.After(5, Welcome)
