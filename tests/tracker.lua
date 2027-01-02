@@ -100,5 +100,27 @@ for _, shape in ipairs({ "panel", "list", "bar" }) do for _, look in ipairs({ "h
   HdRMapModDB.trackerShape, HdRMapModDB.trackerLook = shape, look
   for id, d in pairs(ns.Dungeons) do iid = id; tick(1); assert(shown[win], d.name); assert(win.height > 50 and win.height < 720 and win.width > 200 and win.width < 1250, shape .. " " .. d.name .. " " .. win.width .. "x" .. win.height) end
 end end
+-- pulled to any width and height: it takes that size, or the smallest its faces fit in, and nothing sticks out or overlaps
+HdRMapModDB.trackerLook = nil
+for _, shape in ipairs({ "panel", "list", "bar" }) do
+  HdRMapModDB.trackerShape = shape
+  for _, v in ipairs({ { 200, 58 }, { 300, 600 }, { 900, 150 }, { 420, 420 }, { 1400, 1000 } }) do
+    HdRMapModDB.trackerSize = { [shape] = v }
+    for id, d in pairs(ns.Dungeons) do
+      iid = id; tick(1); local what = shape .. " " .. d.name .. " " .. v[1] .. "x" .. v[2] .. " -> " .. win.width .. "x" .. win.height
+      assert(win.width >= v[1] and win.height >= v[2], what)
+      if v[1] == 1400 then assert(win.width == 1400 and win.height == 1000, what) end
+      local box = {}
+      for _, w in ipairs(G.all) do if w.o and shown[w] and w.at then
+        local x, y = w.at[2], -w.at[3]
+        assert(x >= 0 and y >= 0 and x + w.width <= win.width and y + w.height <= win.height, "sticks out: " .. what)
+        for _, o in ipairs(box) do assert(x >= o[1] + o[3] or o[1] >= x + w.width or y >= o[2] + o[3] or o[2] >= y + w.width, "overlap: " .. what) end
+        box[#box + 1] = { x, y, w.width }
+      end end
+      assert(#box > 0, "no faces measured")
+    end
+  end
+end
+HdRMapModDB.trackerSize = nil
 iid, kind = 2970, "pvp"; tick(); assert(not shown[win], "in a battleground")
 echo("tracker: ok, faces " .. models)

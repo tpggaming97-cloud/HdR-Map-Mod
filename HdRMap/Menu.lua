@@ -759,7 +759,7 @@ local function TrackerPage()
         Slide(r, 220, low, high, 0.05, function() return DB()[key] or usual end, function(v) Set(key, v) end):SetPoint("RIGHT", -56, 0)
         OnRefresh(function() value:SetText(math.floor((DB()[key] or usual) * 100 + 0.5) .. "%") end)
     end
-    Line(4, "Size", "Or pull its lower right corner", "trackerScale", 0.6, 1.6, 1)
+    Line(4, "Size", "Of everything. For width and height, pull its lower right corner", "trackerScale", 0.6, 1.6, 1)
     Line(5, "Background", "How much of the game shows through", "trackerBack", 0, 1, 0.95)
     Switch(Row(6, "Rare monsters", "Green ring: one is near you"), function() return not DB().trackerNoRare end,
         function(on) Set("trackerNoRare", not on or nil) end):SetPoint("RIGHT")
@@ -767,7 +767,7 @@ local function TrackerPage()
         function(on) Set("trackerNoStats", not on or nil) end):SetPoint("RIGHT")
     Text(f, 13, "The tracker is on the screen while this page is open. Drag it where you like.", GREY):SetPoint("BOTTOMLEFT", SIDE - 1, 22)
     Link(f, "Reset", GREY, function()
-        for _, k in ipairs({ "trackerShape", "trackerLook", "trackerScale", "trackerBack", "trackerNoRare", "trackerNoStats", "trackerAt", "noTracker" }) do DB()[k] = nil end
+        for _, k in ipairs({ "trackerShape", "trackerLook", "trackerScale", "trackerBack", "trackerNoRare", "trackerNoStats", "trackerAt", "trackerSize", "noTracker" }) do DB()[k] = nil end
         ns.TrackerChanged()
         Refresh()
     end, 13):SetPoint("BOTTOMRIGHT", -SIDE + 7, 16)

@@ -461,7 +461,8 @@ local function Top(w, high, size)
     Hair(1, 1, high, w - 2, 1)
     if look.road then
         win.land:SetSize(w - 2, high - 1)
-        win.land:SetTexCoord(0, 0.882, 0.25, 0.25 + 0.746 * high / (w * 0.29))
+        local tall = 0.746 * high / (w * 0.29)                   -- of the picture; a narrow window takes less of its width
+        win.land:SetTexCoord(0, 0.882 * math.min(1, 0.75 / tall), 0.25, 0.25 + math.min(0.75, tall))
         win.land:Show()
         for i, t in ipairs(win.ticks) do
             local k = (i - 1) % 9 + 1
@@ -477,26 +478,55 @@ local function Top(w, high, size)
 end
 
 local UNKNOWN = { n = 0, name = "A rare monster" }
+-- Every shape draws itself in the width and height you gave it (nil: its usual ones) and returns what it took. The faces get as
+-- big as the room allows; where even the smallest do not fit, the window stays bigger than you pulled it.
+local BIG, SMALL = 90, 18
+local function Fit(fits)
+    for size = BIG, SMALL + 1, -1 do if fits(size) then return size end end
+    return SMALL
+end
+local function Gap(size) return math.max(5, math.floor(size * 0.27 + 0.5)) end
 local DRAW = {}
-function DRAW.panel(rare)
-    local w, many = 300, #bosses > 10
-    local y = Top(w, 76, 34) + 14
-    y = y + Trail(bosses, PAD, y, many and 36 or 44, many and 10.4 or 12, many and 6 or 5, true)
-    if #rare > 0 then
-        At(win.rare, "TOPLEFT", PAD, -y - 28)
-        y = y + 18 + Trail(rare, PAD + 48, y + 18, 34, 12, 5)
+function DRAW.panel(rare, w, h)
+    local many, own = #bosses > 10, w
+    w = math.max(220, w or 300)
+    local top, room = Top(w, 76, 34) + 14, w - PAD * 2
+    local function Per(size, gap, wide) return math.max(1, math.floor((wide + gap) / (size + gap))) end
+    local function Rows(list, size, gap, wide) return math.ceil(#list / Per(size, gap, wide)) * (size + gap) - gap end
+    local size, gap = many and 36 or 44, many and 10.4 or 12
+    local small, apart = 34, 12
+    if own then
+        local function Sizes(v) return v, Gap(v), math.max(SMALL, math.floor(v * 0.77 + 0.5)) end
+        local function Tall(v)
+            local a, g, c = Sizes(v)
+            return top + Rows(bosses, a, g, room) + (#rare > 0 and 18 + Rows(rare, c, Gap(c), room - 48) or 0) + PAD
+        end
+        size, gap, small = Sizes(Fit(function(v) return v <= room - 48 and Tall(v) <= h end))
+        apart = Gap(small)
     end
-    return w, y + PAD
+    local y = top + Trail(bosses, PAD, top, size, gap, Per(size, gap, room), true)
+    if #rare > 0 then
+        At(win.rare, "TOPLEFT", PAD, -y - 18 - small / 2 + 7)
+        y = y + 18 + Trail(rare, PAD + 48, y + 18, small, apart, Per(small, apart, room - 48))
+    end
+    return w, math.max(h or 0, y + PAD)
 end
 
-function DRAW.list(rare)
-    local w, many = 268, #bosses > 10
+function DRAW.list(rare, w, h)
+    local many = #bosses > 10
+    w = math.max(220, w or 268)
     local y, size, step = Top(w, 64, 26) + 10, many and 20 or 26, many and 25 or 34
+    if h then
+        step = math.floor((h - y - 6 - (#rare > 0 and 11 or 0)) / (#bosses + #rare))
+        step = math.max(SMALL + 4, math.min(60, step))
+        size = math.floor(step * 0.78)
+    end
+    local letters = h and math.max(12, math.min(18, math.floor(step * 0.42))) or many and 13 or 14
     local function Rows(list, road)
         for i, o in ipairs(list) do
             local b, s, at = Stop(o, PAD, y, size)
             local c = (s == "dead" or s == "unseen") and look.done or look.value
-            Letters(b.name, many and 13 or 14, c)
+            Letters(b.name, letters, c)
             b.name:SetText(o.name)
             b.name:SetWidth(w - PAD * 2 - size - 10 - (road and 44 or 62))
             b.name:Show()
@@ -516,13 +546,30 @@ function DRAW.list(rare)
         y = y + 11
         Rows(rare)
     end
-    return w, y + 6
+    return w, math.max(h or 0, y + 6)
 end
 
-function DRAW.bar(rare)
-    local size, gap, per = 34, 10, 10
-    local lines = math.max(1, math.ceil(#bosses / per), math.ceil(#rare / 5))
-    local h = math.max(58, lines * (size + gap) + 14)
+function DRAW.bar(rare, w, h)
+    local size, gap, per, few = 34, 10, 10, 5
+    local stats = DB().trackerNoStats and 0 or 14 + math.max(74, WidthOf(win.xp), WidthOf(win.loot)) + PAD
+    if h then
+        h = math.max(58, h)
+        local room = w - (PAD + 128 + 14) - 10 - stats
+        -- as many rows as the height holds, and then as few faces in each as that allows
+        local function Lines(v)
+            local g = Gap(v)
+            local rows = math.max(1, math.floor((h - 14 + g) / (v + g)))
+            return g, math.max(1, math.ceil(#bosses / rows)), math.max(1, math.ceil(#rare / rows))
+        end
+        local function Wide(v)
+            local g, a, b = Lines(v)
+            return 30 + a * (v + g) - g + (#rare > 0 and 30 + b * (v + g) - g or 0)
+        end
+        size = Fit(function(v) return v <= h - 14 and Wide(v) <= room end)
+        gap, per, few = Lines(size)
+    else
+        h = math.max(58, math.max(1, math.ceil(#bosses / per), math.ceil(#rare / few)) * (size + gap) + 14)
+    end
     Letters(win.place, 12, look.place, U.MEDIUM)
     Letters(win.clock, 26, look.value, U.LIGHT)
     Letters(win.count, 16, look.count, U.LIGHT)
@@ -533,26 +580,31 @@ function DRAW.bar(rare)
     local x = PAD + 128 + 14
     Hair(1, x, 12, 1, h - 24)
     x = x + 15
-    local function Part(list, road)
-        local rows, cut = math.ceil(#list / per), road and per or 5
-        rows = math.ceil(#list / cut)
+    local function Part(list, cut, road)
+        local rows = math.ceil(#list / cut)
         Trail(list, x, (h - rows * (size + gap) + gap) / 2, size, gap, cut, road)
         x = x + math.min(cut, #list) * (size + gap) - gap + 15
     end
-    Part(bosses, true)
+    Part(bosses, per, true)
     if #rare > 0 then
         Hair(2, x, 12, 1, h - 24)
         x = x + 15
-        Part(rare)
+        Part(rare, few)
     end
-    if not DB().trackerNoStats then
+    if stats > 0 then
+        x = math.max(x, (w or 0) - 10 - stats)                   -- at the right end of a longer bar
         Hair(3, x, 12, 1, h - 24)
-        x = x + 14
-        At(win.xp, "LEFT", x, 10)
-        At(win.loot, "LEFT", x, -10)
-        x = x + math.max(74, WidthOf(win.xp), WidthOf(win.loot)) + PAD
+        At(win.xp, "LEFT", x + 14, 10)
+        At(win.loot, "LEFT", x + 14, -10)
+        x = x + stats
     end
-    return x + 10, h                                             -- 10: the buttons stand in that corner
+    return math.max(w or 0, x + 10), h                           -- 10: the buttons stand in that corner
+end
+
+-- Your own width and height, of every shape
+local function Sizes()
+    DB().trackerSize = DB().trackerSize or {}
+    return DB().trackerSize
 end
 
 local function Draw()
@@ -593,7 +645,8 @@ local function Draw()
         if run.rare[0] then rare[#rare + 1] = UNKNOWN end
     end
     used, paved = 0, 0
-    f:SetSize(DRAW[Shape()](rare))
+    local own = Sizes()[Shape()] or {}
+    f:SetSize(DRAW[Shape()](rare, own[1], own[2]))
     for i = used + 1, #faces do faces[i]:Hide() end
     for i = paved + 1, #roads do roads[i]:Hide() end
     f.Place()
@@ -717,7 +770,7 @@ local function Build()
     function again.Paint() if again.sure then arrow:SetVertexColor(ORANGE[1], ORANGE[2], ORANGE[3]) else plain() end end
     Button("i_close", -27, "Close. Your key or /hdrmap tracker opens it", function() ns.TrackerToggle() end)
     Button("i_menu", -46, "How it looks", function() ns.OpenMenu("tracker") end)
-    -- the corner: pull it to make the window bigger or smaller
+    -- the corner: pull it, width and height are free; the size of everything together is on the settings page
     local grip = CreateFrame("Button", nil, body)
     f.buttons[#f.buttons + 1] = grip
     function grip.Paint() end
@@ -730,17 +783,30 @@ local function Build()
     t:SetAlpha(0.6)
     grip:SetScript("OnMouseDown", function()
         Keep()
-        local at, wide = Spot()[Shape()], Plain(f:GetWidth())
-        if not at or not wide then return end
+        local at = Spot()[Shape()]
+        if not at then return end
         grip:SetScript("OnUpdate", function()
-            local x = (GetCursorPosition()) / UIParent:GetEffectiveScale() - at[1]
-            DB().trackerScale = math.max(0.6, math.min(1.6, x / wide))
-            f.Place()
+            local u, s = UIParent:GetEffectiveScale(), DB().trackerScale or 1
+            local x, y = GetCursorPosition()
+            local w, h = math.floor((x / u - at[1]) / s), math.floor((at[2] - y / u) / s)
+            w, h = math.max(200, math.min(1400, w)), math.max(58, math.min(1000, h))
+            local old = Sizes()[Shape()]
+            if not run or old and old[1] == w and old[2] == h then return end
+            Sizes()[Shape()] = { w, h }
+            Draw()
         end)
     end)
+    grip:SetScript("OnEnter", function()
+        GameTooltip:SetOwner(grip, "ANCHOR_RIGHT")
+        GameTooltip:SetText("Drag: any width and height", 1, 1, 1)
+        GameTooltip:AddLine("Double-click: the usual size", GREY[1], GREY[2], GREY[3])
+        GameTooltip:Show()
+    end)
+    grip:SetScript("OnLeave", function() GameTooltip:Hide() end)
     local function Stop() grip:SetScript("OnUpdate", nil) end
     grip:SetScript("OnMouseUp", function() Stop() OffMinimap() end)
     grip:SetScript("OnHide", Stop)
+    grip:SetScript("OnDoubleClick", function() Stop() Sizes()[Shape()] = nil dirty = true end)
     function f.Hover()
         local over = f:IsMouseOver() and true or false
         if over == f.over then return end

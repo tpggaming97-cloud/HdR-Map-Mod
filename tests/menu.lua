@@ -19,7 +19,7 @@ local function widget(kind, parent, name)
       SetScale = function(s, a) assert(a > 0, "scale") s.scale = a end, GetScale = function(s) return s.scale end, GetEffectiveScale = function() return 0.64 end,
       SetAlpha = function(s, a) assert(a >= 0 and a <= 1, "alpha") s.alpha = a end, GetAlpha = function(s) return s.alpha end, GetCenter = function() return 500, 400 end, GetParent = function(s) return s.parent end,
       GetFrameLevel = function() return 3 end, SetFrameLevel = function(_, l) assert(l >= 0 and l < 10000) end, GetFrameStrata = function() return "MEDIUM" end,
-      SetPoint = function(s, p) assert(anchors[p], "anchor " .. tostring(p)) end, GetThumbTexture = function(s) return widget("Texture", s) end,
+      SetPoint = function(s, p, x, y) assert(anchors[p], "anchor " .. tostring(p)) if type(x) == "number" then s.at = { p, x, y } end end, GetThumbTexture = function(s) return widget("Texture", s) end,
       SetValue = function(s, v) assert(type(v) == "number") if s.v ~= v then s.v = v if s.scripts.OnValueChanged then s.scripts.OnValueChanged(s, v) end end end,
       SetTexture = function(s, f) if type(f) == "string" and f:find("AddOns") then files[f:match("([^\\]+)$")] = true end end,
       EnableKeyboard = function(s, on) s.keys = on end, SetPropagateKeyboardInput = function() assert(not combat, "blocked in combat") end, GetScaledRect = function() return 1, 1, 600, 400 end,
