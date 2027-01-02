@@ -8,7 +8,7 @@ head = head:gsub('for _, f in ipairs%({ "Dungeons.lua", "Markers.lua", "Places.l
 for _, f in ipairs({ "Dungeons.lua", "Markers.lua", "Places.lua", "Position.lua", "HdRMap.lua" }) do]] end)
 head = head:gsub("dump%(tag%) end end", "dump(tag); count = (count or 0) + 1 end end")
 local body = [[
-time = os.time
+time, date = os.time, os.date
 local live, calls = nil, { start = 0, stop = 0 }
 local on = false
 ns.Live.Available = function() return true end; ns.Live.Running = function() return on end
@@ -74,10 +74,11 @@ end
 combat = false
 -- leaving, switching off
 inst = false; strip.scripts.OnEvent(strip, "PLAYER_ENTERING_WORLD"); run("P-out", 60); assert(not on, "still tracking outside")
-inst, iid = true, 36; strip.scripts.OnEvent(strip, "PLAYER_ENTERING_WORLD"); run("Q-in", 2); assert(on); assert(began[2] and began[2][1] == HdRMapModDB.entries["36"][1], "does not start where we came in last time"); SlashCmdList.HDRMAPMOD("off"); assert(not on, "off still tracks"); SlashCmdList.HDRMAPMOD("on")
+inst, iid = true, 36; strip.scripts.OnEvent(strip, "PLAYER_ENTERING_WORLD"); local cameIn = HdRMapModDB.entries["36"][1]; run("Q-in", 2); assert(on); assert(began[2] and began[2][1] == cameIn, "does not start where we came in last time"); SlashCmdList.HDRMAPMOD("off"); assert(not on, "off still tracks"); SlashCmdList.HDRMAPMOD("on")
 -- DungeonJournal is there: it does the work, unless its live position is switched off
 ForeverDungeonJournal_NS = { IsWorldMapOverlayAttached = function() return false end }; ForeverDungeonJournalDB = { smallMap = { on = false } }
 run("R-journal", 2); assert(not on, "both track"); ForeverDungeonJournalDB.livePositionOff = true; run("S-journal-off", 2); assert(on, "nobody tracks")
+assert(#HdRMapModDB.trace > 5 and HdRMapModDB.trace[#HdRMapModDB.trace]:find("measured"), "no trace")
 print("DungeonJournal and our own position do not meet: ok")
 ]]
 assert(load and loadstring(head .. body, "=own"))(dir)
