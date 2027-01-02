@@ -661,11 +661,40 @@ local function Journal()
 end
 
 -- Do we work out the position ourselves? Not where DungeonJournal does it: two addons would fight over the same arrow.
+local takenOver           -- DungeonJournal is there, but we do the position in this dungeon
 local function Own()
     if not (ns.Live and ns.Live.Available()) then return false end
-    if not Journal() then return true end
+    if not Journal() or takenOver then return true end
     local db = _G.ForeverDungeonJournalDB
     return type(db) == "table" and db.livePositionOff == true
+end
+
+-- DungeonJournal shows no position here (a place it cannot measure, or a game version it does not know): after a while we do it, until
+-- the player leaves. Its tracking stops meanwhile, as with the switch in its own settings, but those settings stay as they are.
+local TAKE_OVER = 10
+local lastDot, journalIsOff
+local function GiveBack()
+    lastDot = nil
+    if not takenOver then return end
+    takenOver = nil
+    local dj = Journal()
+    if dj and journalIsOff then dj.LivePositionOff = journalIsOff end
+    journalIsOff = nil
+    if dj and type(dj.DungeonPosLiveChanged) == "function" then pcall(dj.DungeonPosLiveChanged) end
+end
+-- dot: nil for none, "old" for one that DungeonJournal has faded because it has no fresh position.
+local function TakeOver(now, dot)
+    if Own() or not enabled or dot == "fresh" then lastDot = now; return end
+    lastDot = lastDot or now
+    if now - lastDot < (dot and 3 or 1) * TAKE_OVER or not (ns.Live and ns.Live.Available()) then return end
+    local dj = Journal()
+    takenOver = state.map
+    if dj and type(dj.LivePositionOff) == "function" then
+        journalIsOff = dj.LivePositionOff
+        dj.LivePositionOff = function() return true end
+        if type(dj.DungeonPosLiveChanged) == "function" then pcall(dj.DungeonPosLiveChanged) end
+    end
+    Say("DungeonJournal shows no position here, so HdR Map works it out itself.")
 end
 
 -- DungeonJournal works out the live position only while one of its maps is up, and switches its small map off every time M
@@ -1319,6 +1348,7 @@ local function Wake()
 end
 
 local function Sleep()
+    GiveBack()
     if ns.Live then ns.Live.Stop() end
     exact, planShot = nil, nil
     CopyStop()
@@ -1518,8 +1548,11 @@ local function Update()
                     for _, spot in ipairs(roomSpots or {}) do if spot[1] == held then x, y = spot[2], spot[3] end end
                 end
                 if x then state.hasPos, state.x, state.y = true, x, y end
+                if takenOver and takenOver ~= state.map then GiveBack() end
+                TakeOver(now, here31 and here31.instance == state.map and here31.x and (here31.stale and "old" or "fresh"))
                 FindExact(now, x, y)
             else
+                GiveBack()
                 state.page = 0
             end
         end
@@ -1533,6 +1566,7 @@ local function Update()
         if not dungeon and ns.Live then exact = nil; ns.Live.Stop() end
     else
         if ns.Live then ns.Live.Stop() end
+        GiveBack()
         exact = nil
         state.hasPos, state.facing, dungeon = false, nil, nil
         roomInstance = nil

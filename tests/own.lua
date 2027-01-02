@@ -91,6 +91,18 @@ inst, iid = true, 36; strip.scripts.OnEvent(strip, "PLAYER_ENTERING_WORLD"); loc
 ForeverDungeonJournal_NS = { IsWorldMapOverlayAttached = function() return false end }; ForeverDungeonJournalDB = { smallMap = { on = false } }
 run("R-journal", 2); assert(not on, "both track"); ForeverDungeonJournalDB.livePositionOff = true; run("S-journal-off", 2); assert(on, "nobody tracks")
 assert(#HdRMapModDB.trace > 5 and HdRMapModDB.trace[#HdRMapModDB.trace]:find("measured"), "no trace")
+-- DungeonJournal is there but shows no position: after a while we do it, and its own tracking stops until we leave
+do
+  local dj, changed = ForeverDungeonJournal_NS, 0; ForeverDungeonJournalDB.livePositionOff = nil
+  local function off() return ForeverDungeonJournalDB.livePositionOff == true end
+  dj.LivePositionOff = off; dj.DungeonPosLiveChanged = function() changed = changed + 1 end
+  run("T-wait", 50); assert(not on, "taken over too early")
+  live = { -50, -25, 0 }; run("T-take", 80); assert(on and state.hasPos and dj.LivePositionOff() and changed == 1, "not taken over")
+  assert(not ForeverDungeonJournalDB.livePositionOff, "its settings were changed")
+  inst = false; strip.scripts.OnEvent(strip, "PLAYER_ENTERING_WORLD"); run("T-out", 60)
+  assert(not on and dj.LivePositionOff == off and changed == 2, "not given back")
+  inst = true; strip.scripts.OnEvent(strip, "PLAYER_ENTERING_WORLD"); run("T-again", 30); assert(not on, "taken over at once")
+end
 print("DungeonJournal and our own position do not meet: ok")
 ]]
 assert(loadstring(head .. body, "=own"))(dir)

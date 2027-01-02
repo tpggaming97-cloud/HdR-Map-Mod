@@ -1,4 +1,4 @@
-## Interface: 16001
+## Interface: 16001, 16002
 ## Title: |cfff2a154HdR|r Map
 ## Notes: Dungeon maps with bosses on M, and your position for the HdR Map window on your second monitor.
 ## Author: HdR

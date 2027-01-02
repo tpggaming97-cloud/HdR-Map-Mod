@@ -185,7 +185,7 @@ ns.Commands = {
         function() return ns.Info().world end, nil, "Outside" },
     { "small", "Small map", "The dungeon map on this screen too", "a small dungeon map on your screen", "i_small", nil,
         function() return ns.Info().small end, nil, "Small map" },
-    { "scan", "Save all maps", "In a city, about 90 seconds", "saves all dungeon maps (in a city, 90 seconds)", "i_scan", "Start", nil, nil, "Save maps" },
+    { "scan", "Save all maps", "In a city, about 150 seconds", "saves all dungeon maps (in a city, 150 seconds)", "i_scan", "Start", nil, nil, "Save maps" },
     { "photo", "New pictures", "If a map is missing or looks wrong", "takes the map pictures again", "i_photo", "Reset", nil, nil, "Pictures" },
     { "status", "Status in chat", "What the addon sees right now", "what the addon sees right now", "i_status", "Show", nil, nil, "Status" },
 }
