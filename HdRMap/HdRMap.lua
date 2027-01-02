@@ -119,6 +119,8 @@ local function Send(s)
     end
     -- Where a live dungeon map of another addon is on the screen; width 0 = there is none.
     Put(s.liveW and s.liveL or 0, 13); Put(s.liveW and s.liveT or 0, 13); Put(s.liveW or 0, 13); Put(s.liveW and s.liveH or 0, 13)
+    -- 1: those four say where the minimap is instead: its middle, its radius as a part of the plan's height (x 2000), its width.
+    Put(s.liveW and s.mini and 1 or 0, 4)
     if not changed then return end
     for i = ToBits() + 1, 368 do bits[i] = 0 end
     local sum = 7
@@ -732,13 +734,37 @@ local journalOnMap = false
 local here31              -- { instance, id, x, y } of DungeonJournal's map, or of our own plan, for the place we are in
 -- The number under which the window keeps the picture of one of our plans with an exact position on it.
 local function PlanId(iid, page) return 32768 + Hash("plan|" .. iid .. "|" .. page) % 32767 end
+
+-- The plans of the new dungeons are made of the game's minimap pictures. So the window can look for what the minimap shows on the
+-- plan, and the middle of the minimap is where we are. Here: where the minimap is on the screen and how much of the plan it shows.
+local RADIUS = { [0] = 700 / 3, 200, 500 / 3, 400 / 3, 100, 200 / 3 }   -- yards by zoom, outdoors; the window tries the indoor ones too
+local function MinimapOnPlan()
+    local d, m = ns.Dungeons[state.map], _G.Minimap
+    local p = d and d.pages[state.page]
+    if not (p and p.pieces and p.box and m and m.IsVisible and m:IsVisible()) then return end
+    if C_CVar and Plain(C_CVar.GetCVar("rotateMinimap")) == "1" then return end
+    local ok, yards = pcall(C_Minimap and C_Minimap.GetViewRadius or error)
+    yards = ok and Plain(yards)
+    if type(yards) ~= "number" or yards < 10 or yards > 500 then yards = RADIUS[Plain(m:GetZoom()) or 0] or RADIUS[0] end
+    local l, t, w, h = PixelRect(m)
+    if not l or w < 50 or l < 0 or t < 0 then return end
+    local part = Clamp(yards / (p.box[1] - p.box[3]) * 2000, 8191)
+    if part < 20 then return end
+    return Clamp(l + w / 2, 8191), Clamp(t + h / 2, 8191), part, Clamp(w, 8191)
+end
+
 local function FindLiveMap(open)
-    state.liveW, state.liveBig, journalOnMap = nil, nil, false
+    state.liveW, state.liveBig, state.mini, journalOnMap = nil, nil, nil, false
     if Own() then
         here31 = nil
         if state.instance and state.map and exact then
             here31 = { own = true, instance = state.map, id = PlanId(state.map, state.page), x = exact.x, y = exact.y, stale = exact.old }
+        elseif state.instance and state.map and not state.hasPos and MinimapOnPlan() then
+            here31 = { own = true, instance = state.map, id = PlanId(state.map, state.page) }   -- the window can find us by the minimap
         end
+        local x, y, part, wide
+        if here31 then x, y, part, wide = MinimapOnPlan() end
+        if x then state.mini, state.liveL, state.liveT, state.liveW, state.liveH = true, x, y, part, wide end
         if open and state.map and Journal() then
             local ok, attached = pcall(Journal().IsWorldMapOverlayAttached)
             if ok and attached then journalMap[state.map] = true end

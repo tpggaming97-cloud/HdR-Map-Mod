@@ -147,7 +147,9 @@ Dungeonurile apărute în Forever și Scholomance nu au o hartă proprie în joc
 
 Când jocul nu arată destule repere, punctul nu dispare: merge mai departe după viteza ta, direcția camerei și tastele de mers, și e desenat mai șters, ca să știi că e doar estimat. La intrare pornește de la ușa dungeonului sau de unde ai intrat data trecută. Un punct estimat poate fi greșit cu zeci de yarzi, mai ales dacă te uiți mult timp în jos.
 
-În The Drowned City, Alcaz Prison și Dreambound Pinnacle (Hyjal Summit) sunt puține repere în jur, așa că acolo punctul e estimat mai des. Îl ajuți dacă rotești camera spre restul lumii și nu te uiți abrupt în jos. În Hyjal Summit, prima dată când intri, punctul poate apărea abia după câteva secunde.
+În dungeonurile noi și în Scholomance, programul se uită și la minimapul de pe ecran: îl caută pe plan și pune punctul exact acolo, pentru că ești mereu în mijlocul minimapului. Minimapul trebuie să fie vizibil în joc și opțiunea `Rotate Minimap` să fie oprită. Programul doar privește ecranul, nu citește memoria jocului.
+
+Fără minimap, în The Drowned City, Alcaz Prison și Dreambound Pinnacle (Hyjal Summit) sunt puține repere în jur, așa că acolo punctul e estimat mai des. Îl ajuți dacă rotești camera spre restul lumii și nu te uiți abrupt în jos. În Hyjal Summit, prima dată când intri, punctul poate apărea abia după câteva secunde.
 
 Dacă punctul e mereu deplasat pe un etaj, îl poți corecta: deschizi `M`, ții `Alt` și dai click pe plan exact unde stai. Mergi departe și mai faci o dată.
 

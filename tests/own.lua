@@ -48,6 +48,14 @@ local function find(f, name, seen)
   end
 end
 local state = assert(find(strip.scripts.OnUpdate, "state"))
+do  -- the window hears where the minimap is, only where our plan is made of minimap pictures
+  local iidWas, liveWas = iid, live
+  Minimap = frames.HdRMapPlan and setmetatable({ IsVisible = function() return true end, GetZoom = function() return 0 end }, { __index = frames.HdRMapPlan })
+  iid = 36; live = { -50, -25, 0 }; run("mini-old", 2); assert(not state.mini, "minimap sent for a drawn plan")
+  iid = 2970; live = { -13500, 2700, 0 }; run("mini-new", 2); assert(state.mini and state.liveW == 297 and state.liveH > 50, "minimap not sent")
+  live = nil; run("mini-lost", 2); assert(state.mini and not state.hasPos, "minimap not sent without a position")
+  Minimap = nil; iid, live = iidWas, liveWas; run("mini-gone", 2); assert(not state.mini)
+end
 do  -- reckoned, and off the plan: the point stays at the border
   local iidWas, liveWas = iid, live
   iid = 36; live = { -50, -25, 0 }; run("reckon", 2); live = { -50, 260, 0, old = true }; run("reckon", 2)

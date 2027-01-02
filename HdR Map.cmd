@@ -691,6 +691,9 @@ namespace MinimapMonitor2
         public double X, Y, Facing;   // X, Y: 0..1; Facing: grade, spre stanga fata de nord
         public Rectangle Rect;
         public Rectangle LiveRect;           // harta live a altui addon (DungeonJournal), pe ecranul jocului
+        public bool Mini;                    // LiveRect spune unde e minimapul, ca sa cautam locul pe plan dupa el
+        public double MiniPart;              // raza minimapului fata de inaltimea planului
+        public Rectangle MiniRect;
         public int[] Class = new int[4];     // grupul: 0 = nu se vede, altfel ID-ul clasei
         public double[] PX = new double[4], PY = new double[4];
         int[] w; int pos;
@@ -735,7 +738,391 @@ namespace MinimapMonitor2
             for (int i = 0; i < 4; i++) { l.Class[i] = l.Get(4); l.PX[i] = l.Get(16) / 65535.0; l.PY[i] = l.Get(16) / 65535.0; }
             int lx = l.Get(13), ly = l.Get(13), lw = l.Get(13), lh = l.Get(13);
             l.LiveRect = new Rectangle(lx, ly, lw, lh);
+            if (l.Get(4) == 1)
+            {
+                l.Mini = true; l.MiniPart = lw / 2000.0; l.MiniRect = new Rectangle(lx - lh / 2, ly - lh / 2, lh, lh);
+                l.LiveRect = Rectangle.Empty;
+            }
             return l;
+        }
+    }
+
+    // Unde e jucatorul, dupa minimapul de pe ecran. In dungeonurile noi planul nostru e facut din aceleasi imagini ca minimapul,
+    // deci bucata din minimap se cauta pe plan (corelatie normalizata, de la mic la mare). Jucatorul e in centrul minimapului.
+    public class MiniFind
+    {
+        public class Spot { public double X, Y, Score, Second; }   // X, Y: 0..1 pe plan; Second: cat de bun e urmatorul loc
+
+        // O imagine in trei canale; W: cat de mult conteaza fiecare pixel.
+        class Pic
+        {
+            public int w, h; public float[] c, k;
+            public Pic(int w, int h) { this.w = w; this.h = h; c = new float[w * h * 3]; k = new float[w * h]; }
+        }
+
+        static Pic FromBitmap(Bitmap b)
+        {
+            Pic p = new Pic(b.Width, b.Height);
+            BitmapData d = b.LockBits(new Rectangle(0, 0, b.Width, b.Height), ImageLockMode.ReadOnly, PixelFormat.Format32bppRgb);
+            byte[] row = new byte[b.Width * 4];
+            for (int y = 0, n = 0; y < p.h; y++)
+            {
+                System.Runtime.InteropServices.Marshal.Copy(new IntPtr(d.Scan0.ToInt64() + (long)y * d.Stride), row, 0, row.Length);
+                for (int x = 0; x < p.w; x++, n++)
+                {
+                    p.c[n * 3] = row[x * 4]; p.c[n * 3 + 1] = row[x * 4 + 1]; p.c[n * 3 + 2] = row[x * 4 + 2];
+                    p.k[n] = 1;
+                }
+            }
+            b.UnlockBits(d);
+            return p;
+        }
+
+        // Partea [x0, x1) x [y0, y1) din s, adusa la w x h prin medie.
+        static Pic Shrink(Pic s, double x0, double y0, double x1, double y1, int w, int h)
+        {
+            Pic o = new Pic(w, h);
+            double fx = (x1 - x0) / w, fy = (y1 - y0) / h;
+            for (int y = 0, n = 0; y < h; y++)
+                for (int x = 0; x < w; x++, n++)
+                {
+                    double l = x0 + x * fx, t = y0 + y * fy, r = l + fx, d = t + fy;
+                    if (fx < 1) { l = (l + r) / 2 - 0.5; r = l + 1; }
+                    if (fy < 1) { t = (t + d) / 2 - 0.5; d = t + 1; }
+                    double a = 0, b = 0, c = 0, k = 0, all = 0;
+                    for (int j = (int)Math.Floor(t); j < d; j++)
+                    {
+                        double v = Math.Min(d, j + 1) - Math.Max(t, j);
+                        if (v <= 1e-9) continue;
+                        for (int i = (int)Math.Floor(l); i < r; i++)
+                        {
+                            double u = (Math.Min(r, i + 1) - Math.Max(l, i)) * v;
+                            if (u <= 1e-9) continue;
+                            all += u;
+                            if (i < 0 || j < 0 || i >= s.w || j >= s.h) continue;
+                            int q = j * s.w + i;
+                            double e = u * s.k[q];
+                            k += e; a += e * s.c[q * 3]; b += e * s.c[q * 3 + 1]; c += e * s.c[q * 3 + 2];
+                        }
+                    }
+                    if (k > 0) { o.c[n * 3] = (float)(a / k); o.c[n * 3 + 1] = (float)(b / k); o.c[n * 3 + 2] = (float)(c / k); }
+                    o.k[n] = all > 0 ? (float)(k / all) : 0;
+                }
+            return o;
+        }
+
+        Pic plan;
+        readonly Dictionary<int, Pic> plans = new Dictionary<int, Pic>();   // planul la marimile folosite, dupa inaltime
+        public void SetPlan(Bitmap b) { plan = FromBitmap(b); Darken(plan); plans.Clear(); ratio = 0; miss = 0; }
+
+        // In cladiri minimapul e negru in jurul camerelor; pe planurile lor acolo e o culoare uniforma.
+        static void Darken(Pic p)
+        {
+            Dictionary<int, int> seen = new Dictionary<int, int>();
+            int all = 0, top = 0, back = 0;
+            for (int y = 0; y < p.h; y += 2)
+                for (int x = 0; x < p.w; x += (y < p.h / 20 || y > p.h * 19 / 20) ? 2 : p.w - 1)
+                {
+                    int n = (y * p.w + x) * 3, v = ((int)p.c[n] / 6) << 16 | ((int)p.c[n + 1] / 6) << 8 | (int)p.c[n + 2] / 6, was;
+                    seen.TryGetValue(v, out was); seen[v] = was + 1; all++;
+                    if (was + 1 > top) { top = was + 1; back = v; }
+                }
+            if (top < all * 0.4) return;
+            float a = (back >> 16) * 6 + 3, b = (back >> 8 & 255) * 6 + 3, c = (back & 255) * 6 + 3;
+            if (a + b + c < 60) return;
+            for (int n = 0; n < p.c.Length; n += 3)
+                if (Math.Abs(p.c[n] - a) < 9 && Math.Abs(p.c[n + 1] - b) < 9 && Math.Abs(p.c[n + 2] - c) < 9) p.c[n] = p.c[n + 1] = p.c[n + 2] = 0;
+        }
+
+        // Planul cu h pixeli pe inaltime si o margine neagra, ca jucatorul poate sta la marginea lui.
+        Pic Plan(int h, int pad, out int wide)
+        {
+            wide = (int)Math.Round((double)plan.w / plan.h * h);
+            Pic p;
+            int key = h * 1000 + pad;
+            if (plans.TryGetValue(key, out p)) return p;
+            if (plans.Count > 24) plans.Clear();
+            Pic s = Shrink(plan, 0, 0, plan.w, plan.h, wide, h);
+            p = new Pic(wide + 2 * pad, h + 2 * pad);
+            for (int y = 0; y < h; y++) Array.Copy(s.c, y * wide * 3, p.c, ((y + pad) * p.w + pad) * 3, wide * 3);
+            plans[key] = p;
+            return p;
+        }
+
+        // Ce nu e harta: marginea rotunda, sageata din mijloc, punctele colorate (mobi, grup), butonul de zi si noapte.
+        static Pic Clean(Pic m)
+        {
+            double r = m.w / 2.0;
+            bool[] dot = new bool[m.w * m.h], white = new bool[m.w * m.h];
+            int dots = 0, whites = 0, disk = 0;
+            for (int y = 0, n = 0; y < m.h; y++)
+                for (int x = 0; x < m.w; x++, n++)
+                {
+                    double dx = (x + 0.5 - r) / r, dy = (y + 0.5 - r) / r, far = dx * dx + dy * dy;
+                    if (far > 0.84 * 0.84 || far < 0.11 * 0.11 || (dx - 0.58) * (dx - 0.58) + (dy + 0.86) * (dy + 0.86) < 0.07) { m.k[n] = 0; continue; }
+                    disk++;
+                    float hi = Math.Max(m.c[n * 3], Math.Max(m.c[n * 3 + 1], m.c[n * 3 + 2])), lo = Math.Min(m.c[n * 3], Math.Min(m.c[n * 3 + 1], m.c[n * 3 + 2]));
+                    if (hi > 90 && hi - lo > 0.74f * hi) { dot[n] = true; dots++; }
+                    else if (hi > 200) { white[n] = true; whites++; }
+                }
+            bool useDots = dots < disk * 0.4, useWhites = whites < disk * 0.15;   // altfel asa arata locul (lava, zapada)
+            int g = Math.Max(1, (int)(r / 60));
+            for (int y = 0, n = 0; y < m.h; y++)
+                for (int x = 0; x < m.w; x++, n++)
+                    if (dot[n] && useDots || white[n] && useWhites)
+                        for (int j = Math.Max(0, y - g); j <= Math.Min(m.h - 1, y + g); j++)
+                            for (int i = Math.Max(0, x - g); i <= Math.Min(m.w - 1, x + g); i++) m.k[j * m.w + i] = 0;
+            return m;
+        }
+
+        // Ce se compara la o marime: pixelii buni, centrati pe medie.
+        class Probe { public int n; public int[] dx, dy; public float[] w, c; public double all; public double[] size = new double[3]; }
+
+        static Probe MakeProbe(Pic mini, int r, int most)
+        {
+            Pic t = Shrink(mini, 0, 0, mini.w, mini.h, 2 * r + 1, 2 * r + 1);
+            int good = 0;
+            for (int i = 0; i < t.k.Length; i++) if (t.k[i] > 0.5f) good++;
+            int step = 1;
+            while (good / (step * step) > most) step++;
+            List<int> take = new List<int>();
+            for (int y = 0; y <= 2 * r; y += step) for (int x = (y / step % 2) * (step / 2); x <= 2 * r; x += step) if (t.k[y * t.w + x] > 0.5f) take.Add(y * t.w + x);
+            Probe p = new Probe(); p.n = take.Count;
+            p.dx = new int[p.n]; p.dy = new int[p.n]; p.w = new float[p.n]; p.c = new float[p.n * 3];
+            double[] mean = new double[3];
+            for (int i = 0; i < p.n; i++)
+            {
+                int q = take[i];
+                p.dx[i] = q % t.w - r; p.dy[i] = q / t.w - r; p.w[i] = t.k[q]; p.all += p.w[i];
+                for (int z = 0; z < 3; z++) mean[z] += p.w[i] * t.c[q * 3 + z];
+            }
+            for (int i = 0; i < p.n; i++)
+                for (int z = 0; z < 3; z++)
+                {
+                    double v = t.c[take[i] * 3 + z] - mean[z] / p.all;
+                    p.size[z] += p.w[i] * v * v; p.c[i * 3 + z] = (float)(p.w[i] * v);
+                }
+            return p;
+        }
+
+        static double Match(Pic s, Probe p, int cx, int cy)
+        {
+            double a0 = 0, a1 = 0, a2 = 0, s0 = 0, s1 = 0, s2 = 0, q = 0;
+            int at = cy * s.w + cx;
+            for (int i = 0; i < p.n; i++)
+            {
+                int n = (at + p.dy[i] * s.w + p.dx[i]) * 3;
+                float v0 = s.c[n], v1 = s.c[n + 1], v2 = s.c[n + 2], w = p.w[i];
+                a0 += p.c[i * 3] * v0 + p.c[i * 3 + 1] * v1 + p.c[i * 3 + 2] * v2;
+                s0 += w * v0; s1 += w * v1; s2 += w * v2;
+                q += w * (v0 * v0 + v1 * v1 + v2 * v2);
+            }
+            a1 = p.size[0] + p.size[1] + p.size[2];
+            a2 = q - (s0 * s0 + s1 * s1 + s2 * s2) / p.all;
+            return a1 < 20 * p.all || a2 < 20 * p.all ? 0 : a0 / Math.Sqrt(a1 * a2);
+        }
+
+        struct Top { public double v; public int x, y; }
+
+        // Cele mai bune locuri din zona, la distanta unul de altul.
+        static List<Top> Best(Pic s, Probe p, int x0, int y0, int x1, int y1, int step, int apart, int count)
+        {
+            List<Top> all = new List<Top>();
+            for (int y = y0; y <= y1; y += step) for (int x = x0; x <= x1; x += step) { Top t; t.x = x; t.y = y; t.v = Match(s, p, x, y); if (t.v > 0.2) all.Add(t); }
+            all.Sort(delegate(Top a, Top b) { return b.v.CompareTo(a.v); });
+            List<Top> o = new List<Top>();
+            foreach (Top t in all)
+            {
+                bool far = true;
+                foreach (Top u in o) if (Math.Abs(u.x - t.x) <= apart && Math.Abs(u.y - t.y) <= apart) { far = false; break; }
+                if (far) { o.Add(t); if (o.Count >= count) break; }
+            }
+            return o;
+        }
+
+        // part: raza minimapului fata de inaltimea planului. near: unde eram, sau null.
+        Spot Search(Pic mini, double part, Spot near)
+        {
+            int last = (int)Math.Min(90, Math.Max(24, mini.w / 2));
+            double r = near != null ? last : Math.Max(20, Math.Min(last, 110 * part));
+            List<Top> tops = null;
+            double was = 0;
+            while (true)
+            {
+                int ri = (int)Math.Round(r), h = Math.Max(8, (int)Math.Round(ri / part)), wide;
+                // Peste 2000 de pixeli ar tine mult si nu mai spune nimic nou.
+                if (h > 2000) { h = 2000; ri = Math.Max(8, (int)Math.Round(h * part)); }
+                int pad = ri + 4;
+                Pic s = Plan(h, pad, out wide);
+                Probe p = MakeProbe(mini, ri, near != null || tops != null ? 2500 : 900);
+                if (p.n < 60) return null;
+                if (tops == null)
+                {
+                    if (near != null)
+                    {
+                        int nx = pad + (int)(near.X * wide), ny = pad + (int)(near.Y * h), d = Math.Max(6, (int)(ri * 0.12));
+                        tops = Best(s, p, Math.Max(pad, nx - d), Math.Max(pad, ny - d), Math.Min(pad + wide - 1, nx + d), Math.Min(pad + h - 1, ny + d), 2, 0, 1);
+                    }
+                    else tops = Best(s, p, pad, pad, pad + wide - 1, pad + h - 1, 1, Math.Max(3, ri / 8), 6);
+                    for (int i = 0; near != null && i < tops.Count; i++) tops[i] = Around(s, p, tops[i].x, tops[i].y, 1, pad, wide, h);
+                }
+                else
+                {
+                    double k = h / was;
+                    for (int i = 0; i < tops.Count; i++)
+                        tops[i] = Around(s, p, pad + (int)((tops[i].x + 0.5) * k), pad + (int)((tops[i].y + 0.5) * k), 1 + (int)Math.Ceiling(k), pad, wide, h);
+                }
+                if (tops.Count == 0) return null;
+                tops.Sort(delegate(Top a, Top b) { return b.v.CompareTo(a.v); });
+                if (r >= last)
+                {
+                    Top t = tops[0];
+                    Spot o = new Spot(); o.Score = t.v;
+                    o.X = (t.x - pad + 0.5 + Peak(s, p, t, 1, 0, pad, wide, h)) / wide; o.Y = (t.y - pad + 0.5 + Peak(s, p, t, 0, 1, pad, wide, h)) / h;
+                    for (int i = 1; i < tops.Count; i++)
+                        if (Math.Abs(tops[i].x - t.x) > ri / 8 || Math.Abs(tops[i].y - t.y) > ri / 8) { o.Second = tops[i].v; break; }
+                    return o;
+                }
+                for (int i = 0; i < tops.Count; i++) { Top t = tops[i]; t.x -= pad; t.y -= pad; tops[i] = t; }
+                was = h; r = Math.Min(last, r * 2);
+            }
+        }
+
+        static Top Around(Pic s, Probe p, int cx, int cy, int d, int pad, int wide, int h)
+        {
+            Top o; o.v = -1; o.x = cx; o.y = cy;
+            for (int y = Math.Max(pad, cy - d); y <= Math.Min(pad + h - 1, cy + d); y++)
+                for (int x = Math.Max(pad, cx - d); x <= Math.Min(pad + wide - 1, cx + d); x++) { double v = Match(s, p, x, y); if (v > o.v) { o.v = v; o.x = x; o.y = y; } }
+            return o;
+        }
+
+        // Varful dintre pixeli, pe o directie.
+        static double Peak(Pic s, Probe p, Top t, int dx, int dy, int pad, int wide, int h)
+        {
+            if (t.x - dx < pad || t.y - dy < pad || t.x + dx > pad + wide - 1 || t.y + dy > pad + h - 1) return 0;
+            double a = Match(s, p, t.x - dx, t.y - dy), b = Match(s, p, t.x + dx, t.y + dy), d = a - 2 * t.v + b;
+            return d < -1e-9 ? Math.Max(-0.5, Math.Min(0.5, 0.5 * (a - b) / d)) : 0;
+        }
+
+        // Jocul poate arata alta raza decat spune (in cladiri alta decat afara): cand nu se potriveste, se incearca pe rand.
+        static readonly double[] Ratios = { 1, 0.643, 1.556, 0.97, 1.03, 0.94, 1.06, 0.8, 1.25 };
+        double ratio; int miss;
+        public double Ratio { get { return ratio; } }
+
+        public Spot Find(Bitmap picture, double part, Spot near)
+        {
+            if (plan == null || part <= 0.005 || part > 20) return null;
+            Pic mini = Clean(FromBitmap(picture));
+            if (ratio > 0)
+            {
+                Spot o = Search(mini, part * ratio, near);
+                if (near != null && (o == null || o.Score < 0.8)) o = Search(mini, part * ratio, null);
+                if (Good(o, near)) { miss = 0; return o; }
+                if (++miss < 8) return null;
+                ratio = 0; miss = 0;
+            }
+            // Marimea inca necunoscuta: cate una pe rand, ca sa nu tina mult.
+            double q = Ratios[miss++ % Ratios.Length];
+            Spot s = Search(mini, part * q, null);
+            if (!Good(s, null)) return null;
+            double best = s.Score;
+            ratio = q;
+            for (int i = -3; i <= 3; i++)
+            {
+                double v = q * (1 + 0.01 * i);
+                Spot t = i == 0 ? null : Search(mini, part * v, s);
+                if (t != null && t.Score > best) { best = t.Score; ratio = v; t.Second = s.Second; s = t; }
+            }
+            miss = 0;
+            return s;
+        }
+
+        static bool Good(Spot s, Spot near)
+        {
+            if (s == null) return false;
+            if (near != null && Math.Abs(s.X - near.X) + Math.Abs(s.Y - near.Y) < 0.1 && s.Score > 0.72) return true;
+            // Pe capturi reale: locul bun 0.84-0.98, un plan gresit cel mult 0.59 si fara diferenta fata de urmatorul loc.
+            return s.Score > 0.78 && s.Score - s.Second > 0.07 || s.Score > 0.6 && s.Score - s.Second > 0.2;
+        }
+    }
+
+    // Locul dupa minimap: cautat pe alt fir, de cateva ori pe secunda. Intre doua cautari punctul merge cu pozitia de la addon,
+    // mutata cu cat a gresit ea ultima data.
+    public class MiniTrack
+    {
+        public string Key = "";
+        readonly MiniFind finder = new MiniFind();
+        readonly object gate = new object();
+        volatile bool busy;
+        bool fresh, planned;                     // rezultat nou de la fir; exista un plan
+        MiniFind.Spot found;
+        Bitmap plan;                             // plan nou, inca nefolosit de fir
+        int turn;                                // alt plan: ce cauta inca firul nu mai conteaza
+        MiniFind.Spot last;
+        double offX, offY, shotX, shotY;         // greseala addonului; unde credea ca suntem cand am copiat minimapul
+        bool shotHad;
+        DateTime good = DateTime.MinValue, next = DateTime.MinValue;
+
+        public void SetPlan(Bitmap b)
+        {
+            lock (gate) { if (plan != null) plan.Dispose(); plan = b; turn++; fresh = false; }
+            planned = b != null; last = null; good = DateTime.MinValue; offX = offY = 0;
+        }
+
+        // Corecteaza l dupa minimap si, daca se poate acum, porneste urmatoarea cautare.
+        public void Update(Link l, bool visible, Func<Rectangle, Bitmap> grab)
+        {
+            if (Key == "" || !planned) return;
+            MiniFind.Spot got = null;
+            lock (gate) { if (fresh) { got = found; fresh = false; } }
+            double x = l.X, y = l.Y;
+            bool had = l.HasPos;
+            if (got != null)
+            {
+                bool first = last == null;
+                last = got; good = DateTime.UtcNow;
+                if (shotHad)
+                {
+                    double ex = got.X - shotX, ey = got.Y - shotY;
+                    double k = first || Math.Abs(ex - offX) + Math.Abs(ey - offY) > 0.02 ? 1 : 0.5;
+                    offX += (ex - offX) * k; offY += (ey - offY) * k;
+                }
+            }
+            double age = (DateTime.UtcNow - good).TotalSeconds;
+            if (last != null && age < 60)
+            {
+                // Fara pozitie de la addon, sau daca a sarit in alt loc de la ultima copie: locul de pe minimap, pana la urmatoarea cautare.
+                bool jumped = !had || !shotHad || Math.Abs(x - shotX) + Math.Abs(y - shotY) > 0.06;
+                if (jumped && age < 1.2) { l.X = last.X; l.Y = last.Y; l.HasPos = true; l.Stale = false; }
+                else if (!jumped && (age < 1.2 || l.Stale))
+                {
+                    l.X = Math.Max(0, Math.Min(1, x + offX)); l.Y = Math.Max(0, Math.Min(1, y + offY));
+                    if (age < 1.2) l.Stale = false;
+                }
+            }
+            if (!visible || l.MiniRect.Width < 50 || l.MiniRect.Width > 1200 || DateTime.UtcNow < next || busy) return;
+            lock (gate) if (fresh) return;
+            Bitmap shot = grab(l.MiniRect);
+            if (shot == null) return;
+            shotX = x; shotY = y; shotHad = had;
+            busy = true;
+            next = DateTime.UtcNow.AddMilliseconds(age < 1.2 ? 120 : 400);
+            MiniFind.Spot near = age < 3 ? last : null;
+            double part = l.MiniPart;
+            int mine; lock (gate) mine = turn;
+            System.Threading.ThreadPool.QueueUserWorkItem(delegate
+            {
+                try
+                {
+                    Bitmap p;
+                    lock (gate) { p = plan; plan = null; }
+                    if (p != null) using (p) finder.SetPlan(p);
+                    MiniFind.Spot s = finder.Find(shot, part, near);
+                    lock (gate) { if (mine == turn && s != null) { found = s; fresh = true; } }
+                }
+                catch (Exception) { }
+                finally { shot.Dispose(); busy = false; }
+            });
         }
     }
 
@@ -1110,6 +1497,7 @@ namespace MinimapMonitor2
             if (l == null) return null;
             bool wasDungeon = Dungeon, wasLive = Live;
             Link old = link;
+            UseMini(l);
             link = l; linkTime = DateTime.UtcNow;
             if (old == null || old.InInstance != l.InInstance || old.Map != l.Map || old.Page != l.Page) viewPage = 0;
             string key = Link.KeyOf(l.InInstance, l.Map, viewPage > 0 ? viewPage : l.Page);
@@ -1120,6 +1508,17 @@ namespace MinimapMonitor2
             CopyMap(l);
             return l;
         }
+
+        readonly MiniTrack mini = new MiniTrack();
+        void UseMini(Link l)
+        {
+            string key = l.InInstance && l.Page == 31 && l.Mini && viewPage == 0 ? Link.KeyOf(true, l.Map, l.Page) : "";
+            if (mini.Key != key) { mini.Key = key; MiniPlan(); }
+            mini.Update(l, mapKey == key && !l.Capture && new Rectangle(Point.Empty, GameSize()).Contains(l.MiniRect), Grab);
+        }
+
+        // Planul de pe fereastra s-a schimbat: cautarea primeste o copie a lui.
+        void MiniPlan() { mini.SetPlan(mapImage != null && mini.Key != "" && mapKey == mini.Key ? new Bitmap(mapImage) : null); }
 
         // Harta deschisa in joc e copiata o data, apoi salvata doar daca era inca deschisa dupa copiere.
         void CopyMap(Link l)
@@ -1166,6 +1565,7 @@ namespace MinimapMonitor2
         {
             if (mapImage != null) mapImage.Dispose();
             mapImage = b;
+            MiniPlan();
             DropFit();
             UpdateThumb();
             Invalidate();
