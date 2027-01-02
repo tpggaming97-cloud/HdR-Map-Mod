@@ -92,7 +92,7 @@ Poți alege comenzile din el, mărimea, distanța, câte stau pe un rând, orien
 | `/hdrmap help` | Lista comenzilor în chat |
 | `/hdrmap world` | Pornește sau oprește harta live și în open world |
 | `/hdrmap small` | Arată sau ascunde o hartă mică a dungeonului, în joc. O muți trăgând de ea |
-| `/hdrmap scan` | Salvează dintr-o dată toate planurile. Cam două minute și jumătate, într-un oraș, cu programul deschis pe **Map**. Nu e obligatoriu, dar merită făcut o dată: după el, programul știe toate etajele |
+| `/hdrmap scan` | Salvează dintr-o dată toate planurile. Cam trei minute, într-un oraș, cu programul deschis pe **Map**. Nu e obligatoriu, dar merită făcut o dată: după el, programul știe toate etajele |
 | `/hdrmap photo` | Reface pozele hărților de dungeon |
 | `/hdrmap off` / `/hdrmap on` | Oprește sau pornește addonul |
 
