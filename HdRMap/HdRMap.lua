@@ -107,7 +107,7 @@ local function Send(s)
     -- While all maps are being saved, the facing field carries the progress in percent. On DungeonJournal's map there is
     -- no facing: there 1 means that the position is old.
     Put(s.scan or s.stale and 1 or Clamp((s.facing or 0) / (2 * math.pi) * 1024, 65535) % 1024, 10)
-    -- Which picture is being taken; else, in a dungeon, its dead bosses: a bit for each, boss 1 first (ns.Killed = { [boss] = true }).
+    -- Which picture is being taken; else, in a dungeon, its dead bosses: a bit for each, boss 1 first (ns.Killed = { [boss] = true }). Boss 22 is in the last field.
     local dead = s.instance and not s.capture and ns.Killed and next(ns.Killed) ~= nil
     if dead then
         local all = 0
@@ -131,7 +131,7 @@ local function Send(s)
     Put(s.liveW and s.liveL or 0, 13); Put(s.liveW and s.liveT or 0, 13); Put(s.liveW or 0, 13); Put(s.liveW and s.liveH or 0, 13)
     -- 1: those four say where the minimap is instead: its middle, its radius as a part of the plan's height (x 2000), its width.
     -- 3: and the picture's four are about a floor.
-    Put((floors and 3 or s.liveW and s.mini and 1 or 0) + (dead and 8 or 0), 4)
+    Put((floors and 3 or s.liveW and s.mini and 1 or 0) + (dead and 8 + (ns.Killed[22] and 4 or 0) or 0), 4)
     if not changed then return end
     for i = ToBits() + 1, 368 do bits[i] = 0 end
     local sum = 7

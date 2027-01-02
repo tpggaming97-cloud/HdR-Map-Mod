@@ -714,7 +714,7 @@ namespace MinimapMonitor2
         public Rectangle MiniRect;
         public int Dungeon, Floor;           // un etaj al dungeon-ului, pe rand, cu inaltimea lui si a etajului de acum, in iarzi
         public double FloorHeight, OwnHeight;
-        public int Dead;                     // bossii omorati, cate un bit: bossul 1 e cel mai din stanga din 21
+        public int Dead;                     // bossii omorati, cate un bit: bossul 1 e cel mai din stanga din 22
         public int[] Class = new int[4];     // grupul: 0 = nu se vede, altfel ID-ul clasei
         public double[] PX = new double[4], PY = new double[4];
         int[] w; int pos;
@@ -767,7 +767,7 @@ namespace MinimapMonitor2
             int lx = l.Get(13), ly = l.Get(13), lw = l.Get(13), lh = l.Get(13);
             l.LiveRect = new Rectangle(lx, ly, lw, lh);
             int kind = l.Get(4);
-            if ((kind & 8) != 0) { kind &= 7; if (!l.Capture) l.Dead = l.Shown << 5 | l.ShownPage; }
+            if ((kind & 8) != 0) { if (!l.Capture) l.Dead = (l.Shown << 5 | l.ShownPage) << 1 | (kind & 4) >> 2; kind &= 3; }
             if (kind == 3 && !l.Capture) { l.Dungeon = x; l.Floor = y; l.FloorHeight = ww / 2.0; l.OwnHeight = hh / 2.0; }
             if (kind == 1 || kind == 3)
             {
@@ -859,7 +859,7 @@ namespace MinimapMonitor2
 229|6|Blackrock Spire|Chamber of Battle|303,144|9,561,370,561,390,Overlord Wyrmthalak;10,304,181,304,202,Pyroguard Emberseer;11,385,250,385,271,Solakar Flamewreath
 229|7|Blackrock Spire|Upper Blackrock Spire||12,485,170,485,191,Warchief Rend Blackhand;13,638,245,638,266,The Beast;14,335,303,335,324,General Drakkisath;16,620,315,620,336,Lord Valthalak
 230|1|Blackrock Depths|Detention Block|334,527|1,476,624,476,603,High Interrogator Gerstahn;2,557,448,557,469,Lord Roccor;3,490,395,490,374,Houndmaster Grebmar;4,493,449,425,428,Ring of Law;5,241,345,241,366,Bael'Gar;6,562,209,562,230,Lord Incendius;7,615,161,615,140,Fineous Darkvire;21,518,420,558,399,Theldren
-230|2|Blackrock Depths|Shadowforge City||8,543,645,543,624,Pyromancer Loregrain;9,608,450,608,471,Warder Stilgiss;10,507,471,507,492,Hurley Blackbreath;11,534,434,554,455,Phalanx;12,482,423,422,402,Ribbly Screwspigot;13,509,397,509,376,Plugger Spazzring;14,370,434,267,434,Golem Lord Argelmach;15,366,564,366,585,General Angerforge;16,539,326,539,305,Ambassador Flamelash;17,539,166,539,187,The Seven;18,819,79,819,100,Magmus;19,934,97,934,118,Emperor Dagran Thaurissan;20,933,59,933,38,Princess Moira Bronzebeard
+230|2|Blackrock Depths|Shadowforge City||8,543,645,543,624,Pyromancer Loregrain;9,600,437,620,416,Warder Stilgiss;10,507,471,507,492,Hurley Blackbreath;11,534,434,554,455,Phalanx;12,482,423,422,402,Ribbly Screwspigot;13,509,397,509,376,Plugger Spazzring;14,370,434,267,434,Golem Lord Argelmach;15,366,564,366,585,General Angerforge;16,539,326,539,305,Ambassador Flamelash;17,539,166,539,187,The Seven;18,819,79,819,100,Magmus;19,934,97,934,118,Emperor Dagran Thaurissan;20,933,59,933,38,Princess Moira Bronzebeard;22,620,470,620,490,The Vault
 249|1|Onyxia's Lair|Onyxia's Lair|340,140|1,681,214,681,235,Onyxia
 289|1|Scholomance|The Reliquary|317,250|
 289|2|Scholomance|Chamber of Summoning||1,459,49,459,70,Kirtonos the Herald;3,320,344,320,323,Rattlegore;4,417,321,417,300,Marduk Blackpool;5,452,335,472,356,Vectus;15,358,348,358,369,Death Knight Darkreaver
@@ -876,7 +876,7 @@ namespace MinimapMonitor2
 429|2|Dire Maul|The Shrine of Eldretharr||3,563,445,563,424,Hydrospawn;4,573,481,573,502,Lethtendris;5,550,178,550,157,Alzzin the Wildshaper;18,585,194,585,215,Isalien
 429|3|Dire Maul|Capital Gardens|933,479|6,332,354,332,375,Tendris Warpwood;7,202,543,202,564,Illyanna Ravenoak
 429|4|Dire Maul|Court of the Highborne||8,294,292,294,313,Magister Kalendris
-429|5|Dire Maul|Prison of Immol'Thar||9,351,385,351,406,Immol'thar;10,600,157,600,178,Prince Tortheldrin
+429|5|Dire Maul|Prison of Immol'Thar||9,357,368,357,346,Immol'thar;10,600,157,600,178,Prince Tortheldrin;19,345,404,345,424,Lord Hel'nurath
 429|6|Dire Maul|Gordok Commons|720,605|11,700,502,700,523,Guard Mol'dar;12,621,439,621,460,Stomper Kreeg;13,494,545,494,566,Guard Fengus;14,278,393,278,414,Guard Slip'kik;15,319,332,319,353,Captain Kromcrush;16,299,163,299,142,Cho'Rush the Observer;17,333,180,333,201,King Gordok
 469|1|Blackwing Lair|Blackwing Lair 1|532,566|1,489,356,489,377,Razorgore the Untamed;2,344,180,344,201,Vaelastrasz the Corrupt
 469|2|Blackwing Lair|Blackwing Lair 2||
@@ -1721,7 +1721,7 @@ namespace MinimapMonitor2
             int dead = link != null && linked ? link.Dead : 0;
             foreach (Floor.Boss b in f.Bosses)
             {
-                if (b.N > 21 || (dead >> (21 - b.N) & 1) == 0) continue;
+                if (b.N > 22 || (dead >> (22 - b.N) & 1) == 0) continue;
                 float a = 10 * much * u, x = left + b.X * u, y = top + b.Y * v;
                 foreach (bool under in new bool[] { true, false })
                     using (Pen p = new Pen(under ? Color.FromArgb(220, 0, 0, 0) : Color.FromArgb(0xF0, 0x3E, 0x36), (under ? 7.5f : 4.5f) * much * u))
