@@ -861,10 +861,10 @@ namespace MinimapMonitor2
 230|1|Blackrock Depths|Detention Block|334,527|1,475,616,475,637,High Interrogator Gerstahn;2,557,448,557,469,Lord Roccor;3,536,383,536,404,Houndmaster Grebmar;4,499,431,431,431,Ring of Law;5,252,357,252,378,Bael'Gar;6,565,208,565,229,Lord Incendius;7,636,141,636,162,Fineous Darkvire
 230|2|Blackrock Depths|Shadowforge City||8,550,634,550,655,Pyromancer Loregrain;9,604,441,604,462,Warder Stilgiss;10,507,471,507,492,Hurley Blackbreath;11,459,377,459,398,Phalanx;12,527,418,621,418,Ribbly Screwspigot;13,478,439,387,460,Plugger Spazzring;14,366,435,263,435,Golem Lord Argelmach;15,364,550,364,571,General Angerforge;16,539,324,539,345,Ambassador Flamelash;17,539,166,539,187,The Seven;18,798,79,798,100,Magmus;19,912,79,892,58,Emperor Dagran Thaurissan
 249|1|Onyxia's Lair|Onyxia's Lair|340,140|1,674,207,674,228,Onyxia
-289|1|Scholomance|The Reliquary||
-289|2|Scholomance|Chamber of Summoning||
-289|3|Scholomance|The Upper Study||
-289|4|Scholomance|Headmaster's Study||
+289|1|Scholomance|The Reliquary|317,250|
+289|2|Scholomance|Chamber of Summoning||1,459,49,459,70,Kirtonos the Herald;3,325,345,325,366,Rattlegore;4,420,322,420,301,Marduk Blackpool;5,450,334,450,355,Vectus
+289|3|Scholomance|The Upper Study||2,444,83,444,104,Jandice Barov;7,637,548,637,569,Instructor Malicia;8,877,303,877,324,Doctor Theolen Krastinov;9,629,66,629,87,Lorekeeper Polkelt
+289|4|Scholomance|Headmaster's Study||6,296,578,296,599,Ras Frostwhisper;10,559,341,559,362,The Ravenian;11,724,203,724,224,Lord Alexei Barov;12,554,42,554,63,Lady Illucia Barov;13,566,199,566,220,Darkmaster Gandling
 309|1|Zul'Gurub|Zul'Gurub|291,323|1,399,471,399,492,High Priestess Jeklik;2,511,359,511,380,High Priest Venoxis;3,511,520,405,520,High Priestess Mar'li;4,606,534,606,555,Bloodlord Mandokir;5,599,305,599,326,Edge of Madness;6,572,209,572,230,Gahz'ranka;7,646,209,646,188,High Priest Thekal;8,470,134,470,155,High Priestess Arlokk;9,315,163,315,184,Jin'do the Hexxer;10,499,264,499,285,Hakkar
 329|1|Stratholme|Crusader's Square|668,579|1,559,457,559,478,Postmaster Malown;2,606,209,606,230,Hearthsinger Forresten;3,736,134,736,155,The Unforgiven;4,501,119,501,140,Timmy the Cruel;5,299,274,299,295,Malor the Zealous;6,38,331,91,352,Cannon Master Willey;7,278,494,278,515,Archivist Galford;8,204,546,204,567,Balnazzar
 329|2|Stratholme|The Gauntlet|661,605|9,574,308,574,329,Nerub'enkan;10,747,313,747,334,Baroness Anastari;11,676,152,676,173,Maleki the Pallid;12,568,108,568,129,Magistrate Barthilas;13,457,133,457,112,Ramstein the Gorger;14,392,136,392,157,Baron Rivendare
@@ -890,7 +890,7 @@ namespace MinimapMonitor2
 533|2|Naxxramas|Arachnid Quarter||1,308,314,308,335,Anub'Rekhan;2,443,241,443,262,Grand Widow Faerlina;3,688,102,688,123,Maexxna
 533|3|Naxxramas|Military Quarter||4,428,307,428,328,Instructor Razuvious;5,676,398,676,419,Gothik the Harvester;6,302,513,302,534,The Four Horsemen
 533|4|Naxxramas|Plague Quarter||7,347,377,347,398,Noth the Plaguebringer;8,499,305,499,326,Heigan the Unclean;9,762,189,762,210,Loatheb
-533|5|Naxxramas|Hub||
+533|5|Naxxramas|Hub|535,332|
 533|6|Naxxramas|Frostwyrm Lair||14,566,451,566,472,Sapphiron;15,366,149,366,170,Kel'Thuzad
 2959|1|City of Dalaran|City of Dalaran||3,573,445,573,466,Arcane Anomaly;4,594,291,594,312,Arcanic Enigma;5,549,275,549,254,Unstable Sentinel;6,520,348,520,369,Fel Ancient;7,492,436,492,415,Mana Devourer;8,462,231,462,210,Shade of the Archmage
 2959|2|City of Dalaran|The Underbelly|188,559|1,538,342,538,363,Atrexis the Grave Knight;2,687,117,687,138,Lyn the Ignored
@@ -1772,6 +1772,10 @@ namespace MinimapMonitor2
                 sf.Alignment = sf.LineAlignment = StringAlignment.Center;
                 edge.LineJoin = LineJoin.Round;
                 path.AddString(t, f.FontFamily, (int)f.Style, px, new PointF(x, y), sf);
+                // Un nume lung de la margine ramane intreg in fereastra.
+                RectangleF b = path.GetBounds(), all = g.VisibleClipBounds;
+                float over = x < all.Left || x > all.Right || b.Width + 8 > all.Width ? 0 : b.Right + 4 > all.Right ? all.Right - 4 - b.Right : b.Left - 4 < all.Left ? all.Left + 4 - b.Left : 0;
+                if (over != 0) using (Matrix move = new Matrix(1, 0, 0, 1, over, 0)) path.Transform(move);
                 g.DrawPath(edge, path);
                 g.FillPath(ink, path);
             }

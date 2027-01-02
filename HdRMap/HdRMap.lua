@@ -211,8 +211,57 @@ title:SetTextColor(1, 0.82, 0.24)
 local tiles, pins, doors = {}, {}, {}
 local function Tile(i)
     tiles[i] = tiles[i] or art:CreateTexture(nil, "ARTWORK")
-    tiles[i]:ClearAllPoints()
-    return tiles[i]
+    local t = tiles[i]
+    t:ClearAllPoints()
+    if t.turned then
+        for k = 1, 4 do t:SetVertexOffset(k, 0, 0) end
+        t.turned = nil
+    end
+    return t
+end
+-- A piece of a plan: where it lies, and the points of its picture that come in the corners of that place. Every piece is OVER
+-- bigger on each side, with the edge of its picture going on there; side by side they would leave thin black lines.
+local OVER = 0.75
+function tiles.Piece(i, c)
+    local t = Tile(i)
+    local x, y, w, h, u, v = c[2], c[3], c[4], c[5], c[6], c[7]
+    local ux, vx, uy, vy = (c[10] - u) / w, (c[11] - v) / w, (c[8] - u) / h, (c[9] - v) / h      -- over the picture, for each unit right and down
+    local whole = true
+    for k = 6, 13 do whole = whole and c[k] > -0.001 and c[k] < 1.001 end
+    if whole then
+        t:SetTexture(c[1], "CLAMP", "CLAMP")
+        local function At(px, py) return u + ux * px + uy * py, v + vx * px + vy * py end
+        local a, b = At(-OVER, -OVER)
+        local d, e = At(-OVER, h + OVER)
+        local f, g = At(w + OVER, -OVER)
+        t:SetTexCoord(a, b, d, e, f, g, At(w + OVER, h + OVER))
+        t:SetPoint("TOPLEFT", x - OVER, OVER - y)
+        t:SetSize(w + 2 * OVER, h + 2 * OVER)
+    elseif t.SetVertexOffset then
+        -- A turned picture: the texture itself is turned, by its corners.
+        t:SetTexture(c[1], "CLAMP", "CLAMP")
+        local det = ux * vy - uy * vx
+        local rx, ry, dx, dy = vy / det, -vx / det, -uy / det, ux / det        -- its upper and its left side, on the canvas
+        local x0, y0 = x - u * rx - v * dx, y - u * ry - v * dy
+        local eu, ev = OVER / math.sqrt(rx * rx + ry * ry), OVER / math.sqrt(dx * dx + dy * dy)
+        t:SetTexCoord(-eu, -ev, -eu, 1 + ev, 1 + eu, -ev, 1 + eu, 1 + ev)
+        t:SetPoint("TOPLEFT", x, -y)
+        t:SetSize(w, h)
+        local function Corner(k, cu, cv, bx, by)
+            t:SetVertexOffset(k, x0 + cu * rx + cv * dx - bx, by - (y0 + cu * ry + cv * dy))
+        end
+        Corner(1, -eu, -ev, x, y)
+        Corner(2, -eu, 1 + ev, x, y + h)
+        Corner(3, 1 + eu, -ev, x + w, y)
+        Corner(4, 1 + eu, 1 + ev, x + w, y + h)
+        t.turned = true
+    else
+        t:SetTexture(c[1], "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+        t:SetTexCoord(u, v, c[8], c[9], c[10], c[11], c[12], c[13])
+        t:SetPoint("TOPLEFT", x, -y)
+        t:SetSize(w, h)
+    end
+    return t
 end
 
 local function Pin(i)
@@ -267,23 +316,15 @@ local function DrawPage(iid, page)
         for i = 1, 12 do
             local col, row = (i - 1) % 4, math.floor((i - 1) / 4)
             local w, h = math.min(256, W - col * 256), math.min(256, H - row * 256)
-            local t = Tile(i)
-            t:SetTexture("Interface\\WorldMap\\" .. p.tiles .. i)
+            local t = tiles.Piece(i, { "Interface\\WorldMap\\" .. p.tiles .. i, col * 256, row * 256, w, h, 0, 0, 0, h / 256, w / 256, 0, w / 256, h / 256 })
             t:SetVertexColor(1, 1, 1)
-            t:SetTexCoord(0, w / 256, 0, h / 256)
-            t:SetSize(w, h)
-            t:SetPoint("TOPLEFT", col * 256, -row * 256)
             t:Show()
         end
         used = 12
     elseif p.pieces then
         for i, c in ipairs(p.pieces) do
-            local t = Tile(i)
-            t:SetTexture(c[1], "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
-            t:SetTexCoord(c[6], c[7], c[8], c[9], c[10], c[11], c[12], c[13])
+            local t = tiles.Piece(i, c)
             t:SetVertexColor(p.tint or 1, p.tint or 1, p.tint or 1)
-            t:SetSize(c[4], c[5])
-            t:SetPoint("TOPLEFT", c[2], -c[3])
             t:Show()
         end
         used = #p.pieces
@@ -922,7 +963,7 @@ end
 -- when it is your target. Kept, so every boss is asked for once.
 local LearnFaces
 do
-local LOOK = 3         -- 2: pictures without the bosses on them; 3: every look asked with a model of its own
+local LOOK = 4         -- 2: pictures without the bosses on them; 3: every look asked with a model of its own; 4: no lines between the pieces
 local models = {}      -- [dungeon:boss] = the model that asks, and since when
 local function Learned(iid, n, look)
     HdRMapModDB.faces = HdRMapModDB.faces or {}
@@ -950,8 +991,9 @@ function LearnFaces(now)
     HdRMapModDB = HdRMapModDB or {}
     local db = HdRMapModDB
     if ns.Faces and db.look ~= LOOK then
-        if (db.look or 0) < 2 then PlansAgain() end
-        db.look, db.faces = LOOK, nil
+        PlansAgain()
+        if (db.look or 0) < 3 then db.faces = nil end
+        db.look = LOOK
         for key in pairs(Photos()) do if type(key) == "string" and key:find("^f%d") then Photos()[key], copied[key] = nil, nil end end
         planTries, drawn = {}, nil
     end
