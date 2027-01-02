@@ -116,3 +116,6 @@ CMaNGOS Classic-DB, https://github.com/cmangos/classic-db
 AllTheThings, https://github.com/ATTWoWAddon/AllTheThings
 Used for: looking up the numbers by which the game knows the bosses (Faces.lua), and where the bosses of the old dungeons stand (Dungeons.lua). No code or text of theirs is included.
 The faces themselves are drawn by the game.
+
+Forever Dungeon Routes, current version (GPL-3.0-or-later), https://github.com/Checkov23/ForeverDungeonRoutes
+Used for: looking up where the bosses of Alcaz Prison, The Barrow Deeps, Hyjal Summit, the Festering Grotto and Ataal'Byzal stand. No code, text or picture of that version is included.

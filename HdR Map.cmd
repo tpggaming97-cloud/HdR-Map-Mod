@@ -851,29 +851,29 @@ namespace MinimapMonitor2
 189|3|Scarlet Monastery|Armory|625,630|5,788,72,788,93,Herod
 189|4|Scarlet Monastery|Cathedral|618,608|6,555,174,555,153,High Inquisitor Fairbanks;7,492,182,492,202,Scarlet Commander Mograine;8,491,113,491,92,High Inquisitor Whitemane
 209|1|Zul'Farrak|Zul'Farrak|566,592|1,692,171,692,192,Antu'sul;2,555,198,555,177,Theka the Martyr;3,441,101,441,80,Witch Doctor Zum'rah;4,290,104,290,83,Nekrum Gutchewer;5,323,123,323,144,Shadowpriest Sezz'ziz;6,296,278,296,299,Hydromancer Velratha;7,276,246,276,225,Gahz'rilla;8,439,236,439,256,Chief Ukorz Sandscalp;9,236,122,216,102,Sergeant Bly
-229|1|Blackrock Spire|Tazz'Alor||1,530,355,530,376,War Master Voone
+229|1|Blackrock Spire|Tazz'Alor||1,535,346,535,325,War Master Voone;15,518,380,518,401,Mor Grayhoof
 229|2|Blackrock Spire|Skitterweb Tunnels||2,557,481,557,460,Shadow Hunter Vosh'gajin;3,651,497,651,518,Mother Smolderweb
 229|3|Blackrock Spire|Hordemar City||4,352,370,352,391,Highlord Omokk
 229|4|Blackrock Spire|Hall of Blackhand|369,282|5,456,372,456,393,Urok Doomhowl
 229|5|Blackrock Spire|Halycon's Lair||6,549,560,549,581,Quartermaster Zigris;7,394,565,394,586,Halycon;8,396,527,396,506,Gizrul the Slavener
 229|6|Blackrock Spire|Chamber of Battle|303,144|9,561,370,561,390,Overlord Wyrmthalak;10,304,181,304,202,Pyroguard Emberseer;11,385,250,385,271,Solakar Flamewreath
-229|7|Blackrock Spire|Upper Blackrock Spire||12,485,170,485,191,Warchief Rend Blackhand;13,638,245,638,266,The Beast;14,335,303,335,324,General Drakkisath
-230|1|Blackrock Depths|Detention Block|334,527|1,476,624,476,603,High Interrogator Gerstahn;2,557,448,557,469,Lord Roccor;3,495,403,495,382,Houndmaster Grebmar;4,500,441,432,420,Ring of Law;5,241,345,241,366,Bael'Gar;6,562,209,562,230,Lord Incendius;7,615,161,615,140,Fineous Darkvire
-230|2|Blackrock Depths|Shadowforge City||8,543,645,543,624,Pyromancer Loregrain;9,608,450,608,471,Warder Stilgiss;10,507,471,507,492,Hurley Blackbreath;11,534,434,554,455,Phalanx;12,482,423,422,402,Ribbly Screwspigot;13,509,397,509,376,Plugger Spazzring;14,370,434,267,434,Golem Lord Argelmach;15,366,564,366,585,General Angerforge;16,539,326,539,305,Ambassador Flamelash;17,539,166,539,187,The Seven;18,819,79,819,100,Magmus;19,934,80,914,59,Emperor Dagran Thaurissan
+229|7|Blackrock Spire|Upper Blackrock Spire||12,485,170,485,191,Warchief Rend Blackhand;13,638,245,638,266,The Beast;14,335,303,335,324,General Drakkisath;16,620,315,620,336,Lord Valthalak
+230|1|Blackrock Depths|Detention Block|334,527|1,476,624,476,603,High Interrogator Gerstahn;2,557,448,557,469,Lord Roccor;3,490,395,490,374,Houndmaster Grebmar;4,493,449,425,428,Ring of Law;5,241,345,241,366,Bael'Gar;6,562,209,562,230,Lord Incendius;7,615,161,615,140,Fineous Darkvire;21,518,420,558,399,Theldren
+230|2|Blackrock Depths|Shadowforge City||8,543,645,543,624,Pyromancer Loregrain;9,608,450,608,471,Warder Stilgiss;10,507,471,507,492,Hurley Blackbreath;11,534,434,554,455,Phalanx;12,482,423,422,402,Ribbly Screwspigot;13,509,397,509,376,Plugger Spazzring;14,370,434,267,434,Golem Lord Argelmach;15,366,564,366,585,General Angerforge;16,539,326,539,305,Ambassador Flamelash;17,539,166,539,187,The Seven;18,819,79,819,100,Magmus;19,934,97,934,118,Emperor Dagran Thaurissan;20,933,59,933,38,Princess Moira Bronzebeard
 249|1|Onyxia's Lair|Onyxia's Lair|340,140|1,681,214,681,235,Onyxia
 289|1|Scholomance|The Reliquary|317,250|
-289|2|Scholomance|Chamber of Summoning||1,459,49,459,70,Kirtonos the Herald;3,325,345,325,366,Rattlegore;4,417,321,417,300,Marduk Blackpool;5,452,335,452,356,Vectus
+289|2|Scholomance|Chamber of Summoning||1,459,49,459,70,Kirtonos the Herald;3,320,344,320,323,Rattlegore;4,417,321,417,300,Marduk Blackpool;5,452,335,472,356,Vectus;15,358,348,358,369,Death Knight Darkreaver
 289|3|Scholomance|The Upper Study||2,444,83,444,104,Jandice Barov;7,637,548,637,569,Instructor Malicia;8,877,303,877,324,Doctor Theolen Krastinov;9,629,66,629,87,Lorekeeper Polkelt
-289|4|Scholomance|Headmaster's Study||6,296,578,296,599,Ras Frostwhisper;10,559,341,559,362,The Ravenian;11,724,203,724,224,Lord Alexei Barov;12,554,42,554,63,Lady Illucia Barov;13,566,199,566,220,Darkmaster Gandling
+289|4|Scholomance|Headmaster's Study||6,296,578,296,599,Ras Frostwhisper;10,559,341,559,362,The Ravenian;11,724,203,724,224,Lord Alexei Barov;12,554,42,554,63,Lady Illucia Barov;13,566,199,566,220,Darkmaster Gandling;14,295,538,295,517,Kormok
 309|1|Zul'Gurub|Zul'Gurub|291,323|1,366,525,366,546,High Priestess Jeklik;2,541,385,541,406,High Priest Venoxis;3,472,543,472,564,High Priestess Mar'li;4,658,458,658,480,Bloodlord Mandokir;5,599,305,599,326,Edge of Madness;6,572,209,572,230,Gahz'ranka;7,697,209,697,188,High Priest Thekal;8,470,134,470,155,High Priestess Arlokk;9,310,111,310,132,Jin'do the Hexxer;10,510,256,510,277,Hakkar
-329|1|Stratholme|Crusader's Square|668,579|1,559,457,559,478,Postmaster Malown;2,606,209,606,230,Hearthsinger Forresten;3,731,129,731,150,The Unforgiven;4,501,119,501,140,Timmy the Cruel;5,305,268,305,288,Malor the Zealous;6,36,335,89,356,Cannon Master Willey;7,272,502,272,481,Archivist Galford;8,204,546,204,567,Balnazzar
-329|2|Stratholme|The Gauntlet|661,605|9,565,313,565,334,Nerub'enkan;10,751,313,751,334,Baroness Anastari;11,683,133,683,154,Maleki the Pallid;12,568,108,568,129,Magistrate Barthilas;13,457,133,457,112,Ramstein the Gorger;14,373,133,373,154,Baron Rivendare
+329|1|Stratholme|Crusader's Square|668,579|1,559,457,559,478,Postmaster Malown;2,606,209,606,230,Hearthsinger Forresten;3,731,129,731,150,The Unforgiven;4,501,119,501,140,Timmy the Cruel;5,305,268,305,288,Malor the Zealous;6,36,335,36,314,Cannon Master Willey;7,272,502,272,481,Archivist Galford;8,207,528,207,507,Balnazzar;15,202,566,202,587,Jarien and Sothos;16,130,338,130,359,Crimson Hammersmith
+329|2|Stratholme|The Gauntlet|661,605|9,565,313,565,334,Nerub'enkan;10,751,312,751,291,Baroness Anastari;11,683,133,683,154,Maleki the Pallid;12,568,108,568,129,Magistrate Barthilas;13,457,133,457,112,Ramstein the Gorger;14,373,133,373,154,Baron Rivendare;17,741,348,741,370,Black Guard Swordsmith
 349|1|Maraudon|Caverns of Maraudon|622,186|1,348,72,348,92,Noxxion;2,162,227,162,248,Razorlash;3,377,464,377,485,Lord Vyletongue;6,511,355,511,376,Tinkerer Gizlock
 349|2|Maraudon|Zaetar's Grave||4,245,96,245,117,Celebras the Cursed;5,406,322,406,343,Landslide;7,333,515,333,494,Rotgrip;8,242,523,242,544,Princess Theradras
 389|1|Ragefire Chasm|Ragefire Chasm|612,47|1,562,254,562,275,Oggleflint;2,411,386,411,407,Taragaman the Hungerer;3,330,565,330,544,Jergosh the Invoker;4,416,576,416,597,Bazzalan
 409|1|Molten Core|Molten Core|263,149|1,653,240,653,261,Lucifron;2,705,126,705,146,Magmadar;3,329,321,329,342,Gehennas;4,291,494,291,515,Garr;5,530,570,530,591,Shazzrah;6,674,440,674,461,Baron Geddon;7,830,556,830,577,Sulfuron Harbinger;8,687,404,687,383,Golemagg the Incinerator;9,843,436,843,457,Majordomo Executus;10,563,357,563,378,Ragnaros
 429|1|Dire Maul|Warpwood Quarter|72,260|1,785,300,785,321,Pusillin;2,436,359,436,380,Zevrim Thornhoof
-429|2|Dire Maul|The Shrine of Eldretharr||3,563,445,563,424,Hydrospawn;4,573,481,573,502,Lethtendris;5,555,180,555,201,Alzzin the Wildshaper
+429|2|Dire Maul|The Shrine of Eldretharr||3,563,445,563,424,Hydrospawn;4,573,481,573,502,Lethtendris;5,550,178,550,157,Alzzin the Wildshaper;18,585,194,585,215,Isalien
 429|3|Dire Maul|Capital Gardens|933,479|6,332,354,332,375,Tendris Warpwood;7,202,543,202,564,Illyanna Ravenoak
 429|4|Dire Maul|Court of the Highborne||8,294,292,294,313,Magister Kalendris
 429|5|Dire Maul|Prison of Immol'Thar||9,351,385,351,406,Immol'thar;10,600,157,600,178,Prince Tortheldrin
@@ -894,23 +894,23 @@ namespace MinimapMonitor2
 533|6|Naxxramas|Frostwyrm Lair||14,566,451,566,472,Sapphiron;15,377,107,377,128,Kel'Thuzad
 2959|1|City of Dalaran|City of Dalaran||3,573,445,573,466,Arcane Anomaly;4,594,291,594,312,Arcanic Enigma;5,549,275,549,254,Unstable Sentinel;6,520,348,520,369,Fel Ancient;7,492,436,492,415,Mana Devourer;8,462,231,462,210,Shade of the Archmage
 2959|2|City of Dalaran|The Underbelly|188,559|1,538,342,538,363,Atrexis the Grave Knight;2,687,117,687,138,Lyn the Ignored
-2970|1|The Drowned City|The Drowned City|753,323|1,656,356,656,377,Zul'Alai;2,505,446,505,467,Var'Taka;3,538,255,538,276,Captain Dreadrise;4,390,352,390,373,Deathless Marrow;5,571,392,551,371,Primeval Elemental;6,284,354,284,333,Min'Loth the Serpent
+2970|1|The Drowned City|The Drowned City|753,323|1,656,356,656,377,Zul'Alai;2,505,446,505,467,Var'Taka;3,538,255,538,276,Captain Dreadrise;4,390,352,390,373,Deathless Marrow;5,590,423,610,444,Primeval Elemental;6,284,354,284,333,Min'Loth the Serpent
 2974|1|Blackmaw Hold|Blackmaw Grove|296,410|1,448,446,448,467,Impaan the Imprisoner;3,594,385,594,406,Bonesnout the Unbroken
-2974|2|Blackmaw Hold|Festering Grotto||2,129,237,129,258,Withermaw
+2974|2|Blackmaw Hold|Festering Grotto||2,162,216,162,237,Withermaw
 2974|3|Blackmaw Hold|Fallen Grove||6,722,639,722,618,Unbound Spirit
 2974|4|Blackmaw Hold|Burrow||5,792,408,792,429,Blackmaw Behemoth
 2974|5|Blackmaw Hold|Elders' Cavern||4,623,153,623,174,Elder Shaman Bloodmane
 2974|6|Blackmaw Hold|Forbidden Magic||7,476,254,476,275,Varrox Bleakhoof
-2981|1|Hyjal Summit|Hyjal Summit|172,316|1,337,320,337,341,Bandalar;2,571,314,571,335,Ancient of Decay;3,748,319,748,340,Time-Lost Battalion;4,929,317,914,296,Sylvestris Dusksong;5,451,94,451,115,Old Gloomlurker;8,271,474,271,495,Anara Chillwind;9,186,638,186,617,Elder Minderel;10,73,601,73,580,Tracker Stillwind
+2981|1|Hyjal Summit|Hyjal Summit|172,316|1,337,320,337,341,Bandalar;2,571,314,571,335,Ancient of Decay;3,748,319,748,340,Time-Lost Battalion;4,929,317,914,296,Sylvestris Dusksong;5,438,148,438,169,Old Gloomlurker;8,257,477,257,498,Anara Chillwind;9,175,655,175,634,Elder Minderel;10,55,622,55,601,Tracker Stillwind
 2981|2|Hyjal Summit|The Undergrove||6,354,220,354,241,Gharalis the Abyssal;7,781,491,781,512,Kathris the Haunted
-2981|3|Hyjal Summit|Emerald Antechamber||11,327,334,327,355,Council of Thorns
-2981|4|Hyjal Summit|Dreambound Pinnacle||12,482,334,482,313,Nythus the Dreambound;13,520,334,520,355,The Wild King
-2994|1|Alcaz Prison|Alcaz Prison|648,257|1,321,252,321,273,Tidemistress Ca'zass;2,544,522,544,543,Overseer Wrex;3,660,156,660,177,Blazeroar
+2981|3|Hyjal Summit|Emerald Antechamber||11,486,293,486,272,Council of Thorns;12,393,288,373,309,Nythus the Dreambound
+2981|4|Hyjal Summit|Dreambound Pinnacle||13,502,365,502,386,The Wild King
+2994|1|Alcaz Prison|Alcaz Prison|648,257|1,321,252,321,273,Tidemistress Ca'zass;2,544,522,544,543,Overseer Wrex;3,311,537,311,558,Blazeroar;4,418,285,418,306,Katerina the Cleaner;5,660,156,660,177,The Questioner
 2998|1|Excavation Site: Wetlands|Excavation Site: Wetlands|862,190|1,544,272,544,293,Saltspine;2,335,317,335,338,Shadetooth;3,120,258,120,279,Highland Horror;4,353,428,353,449,Relic Guardian
 2999|1|Ruins of Lordaeron|Ruins of Lordaeron|602,168|1,686,273,686,294,Witherfang;2,582,453,582,474,The Baron;3,387,419,387,440,Viktor the Vile;4,417,345,417,324,The Abandoned;5,411,246,411,267,Bjork;6,468,406,468,385,Rath'mael
 3001|1|Shaper's Terrace|Shaper's Terrace|102,259|1,219,421,219,442,Cinder;2,189,151,189,172,Snowtalon;3,236,291,236,312,Titanosaur;4,615,271,615,292,Izha'Rel and Tor'Rel;5,521,229,521,250,Vitrix;6,784,396,784,417,Direhorn Matriarch;7,617,462,617,483,Thunderhoof;8,432,432,432,453,Venomridge;9,462,410,462,389,Bolt;10,697,381,697,360,Nanaya
 3039|1|Krol'dok Stronghold|Krol'dok Stronghold|239,510|1,319,474,319,453,Slavecrusher Grox;2,424,462,545,462,Twilight Commander Zarmok;3,613,366,613,387,War Handler Ashka;4,655,328,655,349,Tunk;5,438,331,438,310,Zalfan Moonshadow;6,391,377,391,398,Nar'gurk;7,598,304,598,283,Bossman Toof;8,663,128,663,149,Overlord Mugg
-3052|1|The Barrow Deeps|The Barrow Deeps|148,117|1,369,334,369,355,Chillhowl;2,529,498,529,519,Elder Tangleclaw;3,381,114,381,93,Khalith the Dreadspinner;4,372,164,372,185,Well of Sorrow;5,501,307,501,328,Amethrax;6,564,223,564,244,Del'lynar Songwood;7,571,417,571,438,Ravus and Darlissa;8,730,195,730,216,Sonya Darkhallow;9,730,45,730,66,Umbrinoth
+3052|1|The Barrow Deeps|The Barrow Deeps|148,117|1,402,314,402,335,Chillhowl;2,529,498,529,519,Elder Tangleclaw;3,381,114,381,93,Khalith the Dreadspinner;4,240,213,240,234,Well of Sorrow;5,501,307,501,328,Amethrax;6,564,223,564,244,Del'lynar Songwood;7,571,417,571,438,Ravus and Darlissa;8,730,195,730,216,Sonya Darkhallow;9,730,45,730,66,Umbrinoth
 3065|1|Hall of Thanes|The Hall of Thanes|494,599|1,489,476,489,497,Faldrim Anvilmar;2,634,390,634,411,Magmatus;3,492,409,492,430,Plunder;4,489,249,489,270,Durgen Dirgehammer"/*end of bosses*/;
     }
 
