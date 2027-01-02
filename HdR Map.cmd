@@ -904,13 +904,13 @@ namespace MinimapMonitor2
 2981|1|Hyjal Summit|Hyjal Summit|172,316|1,337,320,337,341,Bandalar;2,571,314,571,335,Ancient of Decay;3,748,319,748,340,Time-Lost Battalion;4,929,317,914,296,Sylvestris Dusksong;5,451,94,451,115,Old Gloomlurker;8,271,474,271,495,Anara Chillwind;9,186,638,186,617,Elder Minderel;10,73,601,73,580,Tracker Stillwind
 2981|2|Hyjal Summit|The Undergrove||6,354,220,354,241,Gharalis the Abyssal;7,781,491,781,512,Kathris the Haunted
 2981|3|Hyjal Summit|Emerald Antechamber||11,327,334,327,355,Council of Thorns
-2981|4|Hyjal Summit|Dreambound Pinnacle||12,501,334,501,355,Nythus the Dreambound
+2981|4|Hyjal Summit|Dreambound Pinnacle||12,482,334,482,313,Nythus the Dreambound;13,520,334,520,355,The Wild King
 2994|1|Alcaz Prison|Alcaz Prison|648,257|1,321,252,321,273,Tidemistress Ca'zass;2,544,522,544,543,Overseer Wrex;3,660,156,660,177,Blazeroar
 2998|1|Excavation Site: Wetlands|Excavation Site: Wetlands|862,190|1,544,272,544,293,Saltspine;2,335,317,335,338,Shadetooth;3,120,258,120,279,Highland Horror;4,353,428,353,449,Relic Guardian
 2999|1|Ruins of Lordaeron|Ruins of Lordaeron|602,168|1,686,273,686,294,Witherfang;2,582,453,582,474,The Baron;3,387,419,387,440,Viktor the Vile;4,417,345,417,324,The Abandoned;5,411,246,411,267,Bjork;6,468,406,468,385,Rath'mael
 3001|1|Shaper's Terrace|Shaper's Terrace|102,259|1,219,421,219,442,Cinder;2,189,151,189,172,Snowtalon;3,236,291,236,312,Titanosaur;4,615,271,615,292,Izha'Rel and Tor'Rel;5,521,229,521,250,Vitrix;6,784,396,784,417,Direhorn Matriarch;7,617,462,617,483,Thunderhoof;8,432,432,432,453,Venomridge;9,462,410,462,389,Bolt;10,697,381,697,360,Nanaya
 3039|1|Krol'dok Stronghold|Krol'dok Stronghold|239,510|1,319,474,319,453,Slavecrusher Grox;2,424,462,545,462,Twilight Commander Zarmok;3,613,366,613,387,War Handler Ashka;4,655,328,655,349,Tunk;5,438,331,438,310,Zalfan Moonshadow;6,391,377,391,398,Nar'gurk;7,598,304,598,283,Bossman Toof;8,663,128,663,149,Overlord Mugg
-3052|1|The Barrow Deeps|The Barrow Deeps|148,117|1,369,334,369,355,Chillhowl;2,529,498,529,519,Elder Tangleclaw;3,381,114,381,93,Khalith the Dreadspinner;4,372,164,372,185,Well of Sorrow;5,501,307,501,328,Amethrax;6,633,321,633,342,Del'lynar Songwood;7,615,223,615,244,Ravus and Darlissa;8,726,187,726,208,Sonya Darkhallow
+3052|1|The Barrow Deeps|The Barrow Deeps|148,117|1,369,334,369,355,Chillhowl;2,529,498,529,519,Elder Tangleclaw;3,381,114,381,93,Khalith the Dreadspinner;4,372,164,372,185,Well of Sorrow;5,501,307,501,328,Amethrax;6,564,223,564,244,Del'lynar Songwood;7,571,417,571,438,Ravus and Darlissa;8,730,195,730,216,Sonya Darkhallow;9,730,45,730,66,Umbrinoth
 3065|1|Hall of Thanes|The Hall of Thanes|494,599|1,489,476,489,497,Faldrim Anvilmar;2,634,390,634,411,Magmatus;3,492,409,492,430,Plunder;4,489,249,489,270,Durgen Dirgehammer"/*end of bosses*/;
     }
 
