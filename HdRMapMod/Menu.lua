@@ -4,7 +4,7 @@
 local _, ns = ...
 local DIR = "Interface\\AddOns\\HdRMapMod\\"
 local LOGO = "logo_w"   -- minimap (the addon list takes its picture from the .toc); the window has the flat one, "logo_b"
-local LINK = "https://github.com/tpggaming97-cloud/hdr-map-mod"
+local LINK = "https://github.com/tpggaming97-cloud/HdR-Map"
 local LIGHT, REGULAR, MEDIUM = DIR .. "fonts\\Outfit-Light.ttf", DIR .. "fonts\\Outfit-Regular.ttf", DIR .. "fonts\\Outfit-Medium.ttf"
 local BACK, PLATE, LINE, HAIR = { 0.075, 0.078, 0.090 }, { 0.102, 0.110, 0.125 }, { 0.173, 0.184, 0.208 }, { 0.141, 0.153, 0.173 }
 local INK, GREY, DIM, ORANGE = { 0.925, 0.922, 0.906 }, { 0.604, 0.616, 0.647 }, { 0.43, 0.45, 0.48 }, { 0.949, 0.631, 0.329 }
