@@ -901,7 +901,7 @@ namespace MinimapMonitor2
 2974|4|Blackmaw Hold|Burrow||5,792,408,792,429,Blackmaw Behemoth
 2974|5|Blackmaw Hold|Elders' Cavern||4,623,153,623,174,Elder Shaman Bloodmane
 2974|6|Blackmaw Hold|Forbidden Magic||7,476,254,476,275,Varrox Bleakhoof
-2981|1|Hyjal Summit|Hyjal Summit|172,316|1,337,320,337,341,Bandalar;2,571,314,571,335,Ancient of Decay;3,748,319,748,340,Time-Lost Battalion;4,929,317,914,296,Sylvestris Dusksong;5,438,148,438,169,Old Gloomlurker;8,257,477,257,498,Anara Chillwind;9,175,655,175,634,Elder Minderel;10,55,622,55,601,Tracker Stillwind
+2981|1|Hyjal Summit|Hyjal Summit|172,316|1,337,320,337,341,Bandalar;2,571,314,571,335,Ancient of Decay;3,748,319,748,340,Time-Lost Battalion;4,929,317,914,296,Sylvestris Dusksong;5,438,148,438,169,Old Gloomlurker;8,257,477,257,498,Anara Chillwind;9,175,648,175,627,Elder Minderel;10,55,622,55,601,Tracker Stillwind
 2981|2|Hyjal Summit|The Undergrove||6,354,220,354,241,Gharalis the Abyssal;7,781,491,781,512,Kathris the Haunted
 2981|3|Hyjal Summit|Emerald Antechamber||11,486,293,486,272,Council of Thorns;12,393,288,373,309,Nythus the Dreambound
 2981|4|Hyjal Summit|Dreambound Pinnacle||13,502,365,502,386,The Wild King
@@ -1736,7 +1736,11 @@ namespace MinimapMonitor2
                     float px = Math.Max(6, 12 * u * textSize / 100f);
                     Outlined(g, b.Name, px, Theme.Text, left + b.TextX * u, top + b.Y * v + Math.Sign(b.TextY - b.Y) * (17 * much * u + px * 0.62f));
                 }
-            Outlined(g, f.Title, Math.Max(11, 15 * u), Theme.Orange, left + w / 2, top + h - Math.Max(11, 15 * u));
+            // Titlul sta jos; unde e un boss sub el, sta sus.
+            bool low = true;
+            foreach (Floor.Boss b in f.Bosses) if (b.Y > 622 && Math.Abs(b.X - 501) < 240) low = false;
+            float line = Math.Max(11, 15 * u);
+            Outlined(g, f.Title, line, Theme.Orange, left + w / 2, low ? top + h - line : top + line, true);
             foreach (PointF d in f.Doors) Entrance(g, left + d.X * u, top + d.Y * v, Math.Max(8, 20 * u * much));
         }
 
@@ -1761,7 +1765,7 @@ namespace MinimapMonitor2
         }
 
         // Text alb cu margine neagra, cu mijlocul in x, y. Winding: literele fontului au parti suprapuse, altfel raman dungi in ele.
-        static void Outlined(Graphics g, string t, float px, Color c, float x, float y)
+        static void Outlined(Graphics g, string t, float px, Color c, float x, float y, bool plate = false)
         {
             using (Font f = Theme.Make(px, FontStyle.Regular))
             using (GraphicsPath path = new GraphicsPath(FillMode.Winding))
@@ -1776,6 +1780,10 @@ namespace MinimapMonitor2
                 RectangleF b = path.GetBounds(), all = g.VisibleClipBounds;
                 float over = x < all.Left || x > all.Right || b.Width + 8 > all.Width ? 0 : b.Right + 4 > all.Right ? all.Right - 4 - b.Right : b.Left - 4 < all.Left ? all.Left + 4 - b.Left : 0;
                 if (over != 0) using (Matrix move = new Matrix(1, 0, 0, 1, over, 0)) path.Transform(move);
+                // Titlul sta pe o placa inchisa, sa se citeasca si pe hartile portocalii.
+                if (plate)
+                    using (GraphicsPath back = Theme.Round(new RectangleF(b.X - px * 0.7f, y - px * 0.85f, b.Width + px * 1.4f, px * 1.7f), px * 0.5f))
+                    using (Brush dark = new SolidBrush(Color.FromArgb(170, 12, 13, 17))) g.FillPath(dark, back);
                 g.DrawPath(edge, path);
                 g.FillPath(ink, path);
             }

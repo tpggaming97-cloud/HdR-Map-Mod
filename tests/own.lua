@@ -90,7 +90,6 @@ inst, iid = true, 36; strip.scripts.OnEvent(strip, "PLAYER_ENTERING_WORLD"); loc
 -- DungeonJournal is there: it does the work, unless its live position is switched off
 ForeverDungeonJournal_NS = { IsWorldMapOverlayAttached = function() return false end }; ForeverDungeonJournalDB = { smallMap = { on = false } }
 run("R-journal", 2); assert(not on, "both track"); ForeverDungeonJournalDB.livePositionOff = true; run("S-journal-off", 2); assert(on, "nobody tracks")
-assert(#HdRMapModDB.trace > 5 and HdRMapModDB.trace[#HdRMapModDB.trace]:find("measured"), "no trace")
 -- DungeonJournal is there but shows no position: after a while we do it, and its own tracking stops until we leave
 do
   local dj, changed = ForeverDungeonJournal_NS, 0; ForeverDungeonJournalDB.livePositionOff = nil

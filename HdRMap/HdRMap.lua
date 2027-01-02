@@ -1657,28 +1657,6 @@ local function Put01(x, y, old)
     return u, v, old
 end
 
--- Only in the trial version: twice a second where we think the player is, and how the minimap stands, into the saved settings. Next
--- to the game's own combat log and a screenshot that shows how far off the position really is.
-local tracedAt, tracedMap = 0, nil
-local function Trace(now, x, y, z, old)
-    if now - tracedAt < 0.5 then return end
-    tracedAt = now
-    HdRMapModDB = HdRMapModDB or {}
-    local t = HdRMapModDB.trace or {}
-    HdRMapModDB.trace = t
-    if #t >= 12000 then return end
-    local m = _G.Minimap
-    if m and m.GetZoom then
-        local cx, cy = m:GetCenter()
-        local yards = C_Minimap and C_Minimap.GetViewRadius and Plain(C_Minimap.GetViewRadius())
-        local turns = C_CVar and Plain(C_CVar.GetCVar("rotateMinimap"))
-        local line = ("minimap zoom %s yards %s turns %s at %.1f %.1f wide %.1f scale %.4f"):format(tostring(Plain(m:GetZoom())), tostring(yards), tostring(turns),
-            cx or 0, cy or 0, m:GetWidth() or 0, m:GetEffectiveScale() or 0)
-        if line ~= tracedMap then tracedMap = line; t[#t + 1] = line end
-    end
-    t[#t + 1] = ("%s %.2f %d %d %.1f %.1f %.1f %s"):format(date("%m/%d %H:%M:%S"), now, state.map, state.page, x, y, z or 0, old and "estimated" or "measured")
-end
-
 -- Our own live position: started in a dungeon we have a plan of, and used wherever it lands on the plan.
 function FindExact(now, roomU, roomV)
     exact = nil
@@ -1713,7 +1691,6 @@ function FindExact(now, roomU, roomV)
     end
     local x, y, z, old = ns.Live.Get()
     if not x then return end
-    pcall(Trace, now, x, y, z, old)
     if now >= heldUntil and not old then
         state.page = FloorStep(state.map, dungeon, x, y, z, roomU and state.page) or state.page
     end

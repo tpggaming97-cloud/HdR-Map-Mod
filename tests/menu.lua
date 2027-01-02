@@ -14,12 +14,12 @@ local function widget(kind, parent, name)
       IsShown = function(s) return shown[s] end, IsVisible = function(s) while s do if not shown[s] then return false end s = s.parent end return true end,
       SetFont = function(s, f, size) assert(type(f) == "string" and size > 0) return true end,
       SetText = function(s, t) assert(s.kind ~= "Font" or t == nil or type(t) == "string" or type(t) == "number", "SetText " .. type(t)); s.text = tostring(t) if s.kind == "EditBox" and s.scripts.OnTextChanged then s.scripts.OnTextChanged(s) end end, GetText = function(s) return s.text end,
-      GetStringWidth = function(s) return #(s.text or "") * 7 end, GetWidth = function(s) return s.width end, GetHeight = function(s) return s.height end,
+      GetStringWidth = function(s) return #(s.text or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "") * 7 end, GetWidth = function(s) return s.width end, GetHeight = function(s) return s.height end,
       SetSize = function(s, a, b) assert(a > 0 and b > 0, "size"); s.width, s.height = a, b end, SetWidth = function(s, a) assert(a > 0 and a < 5000, "width") s.width = a end, SetHeight = function(s, a) assert(a > 0) s.height = a end,
       SetScale = function(s, a) assert(a > 0, "scale") s.scale = a end, GetScale = function(s) return s.scale end, GetEffectiveScale = function() return 0.64 end,
       SetAlpha = function(s, a) assert(a >= 0 and a <= 1, "alpha") s.alpha = a end, GetAlpha = function(s) return s.alpha end, GetCenter = function() return 500, 400 end, GetParent = function(s) return s.parent end,
       GetFrameLevel = function() return 3 end, SetFrameLevel = function(_, l) assert(l >= 0 and l < 10000) end, GetFrameStrata = function() return "MEDIUM" end,
-      SetPoint = function(s, p) assert(anchors[p], "anchor " .. tostring(p)) end, GetThumbTexture = function(s) return widget("Texture", s) end,
+      SetPoint = function(s, p, x, y) assert(anchors[p], "anchor " .. tostring(p)) if type(x) == "number" then s.at = { p, x, y } end end, GetThumbTexture = function(s) return widget("Texture", s) end,
       SetValue = function(s, v) assert(type(v) == "number") if s.v ~= v then s.v = v if s.scripts.OnValueChanged then s.scripts.OnValueChanged(s, v) end end end,
       SetTexture = function(s, f) if type(f) == "string" and f:find("AddOns") then files[f:match("([^\\]+)$")] = true end end,
       EnableKeyboard = function(s, on) s.keys = on end, SetPropagateKeyboardInput = function() assert(not combat, "blocked in combat") end, GetScaledRect = function() return 1, 1, 600, 400 end,
@@ -47,7 +47,7 @@ C_AddOns = { GetAddOnMetadata = function() return "2" end }; C_ChatInfo = { Regi
 C_Map = { GetBestMapForUnit = function() return 1411 end, GetAreaInfo = function() end, GetPlayerMapPosition = function() return { x = 0.4, y = 0.6, GetXY = function() return 0.4, 0.6 end } end }
 local echo = print; print = function(...) log[#log + 1] = table.concat({ ... }, " ") end
 local ns = {}
-for _, f in ipairs({ "Dungeons.lua", "Markers.lua", "Places.lua", "Rooms.lua", "Faces.lua", "Position.lua", "HdRMap.lua", "Menu.lua" }) do assert(loadfile(dir .. "/" .. f))("HdRMap", ns) end
+for _, f in ipairs({ "Dungeons.lua", "Markers.lua", "Places.lua", "Rooms.lua", "Faces.lua", "Position.lua", "HdRMap.lua", "Bosses.lua", "Menu.lua", "Tracker.lua" }) do assert(loadfile(dir .. "/" .. f))("HdRMap", ns) end
 local function event(e) for _, w in ipairs(all) do if w.scripts.OnEvent and w ~= HdRMapFrame then w.scripts.OnEvent(w, e) end end end
 local off = {}
 C_AddOns.IsAddOnLoaded = function(n) return n == "HdRMapMod" and not off[n] end; C_AddOns.DisableAddOn = function(n) off[n] = true end

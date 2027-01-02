@@ -1,6 +1,6 @@
 # HdR Map
 
-![v0.2.0.2 beta - Updated on: 2nd January 2027](docs/version.svg)
+![v0.3.0.0 beta - Updated on: 2nd January 2027](docs/version.svg)
 
 Harta de dungeon din World of Warcraft: Forever, cu bossii și poziția ta live, pe al doilea monitor. Apare singură când intri într-un dungeon și se ascunde când ieși.
 
@@ -10,7 +10,7 @@ Are două părți, și îți trebuie amândouă. Arhiva le conține pe ambele:
 
 | Fișier | Ce face |
 | --- | --- |
-| `HdRMap/` | Addonul din joc (Interface 16001). Doarme până intri într-un dungeon. |
+| `HdRMap/` | Addonul din joc (Interface 16001 și 16002). Doarme până intri într-un dungeon. |
 | `HdR Map.exe` | Programul pentru Windows, care arată harta pe monitorul 2. |
 | [`HdR Map.cmd`](HdR%20Map.cmd) | Nu e în arhivă. Același program, cu tot codul la vedere. Îți trebuie doar dacă Windows blochează `.exe`-ul; la pornire deschide o clipă o fereastră PowerShell. |
 
@@ -29,7 +29,14 @@ Verificare: scrie `/hdrmap` în chat. Se deschide fereastra addonului, iar în *
 
 ## Noutăți pe versiuni
 
-- **0.3.0.0 beta**: poziția live fără DungeonJournal, și în dungeonurile noi, camere desenate la mărimea lor în Scholomance, Blackmaw Hold și The Barrow Deeps, hartă mică proprie, poze făcute singure pentru toate etajele
+- **0.3.0.0 beta**:
+  - **Poziția live fără DungeonJournal**, în dungeonurile vechi și noi. Programul te găsește după minimapul de pe ecran, iar punctul e acum o săgeată care arată încotro te uiți, cu mărime reglabilă
+  - **Portretele bossilor** în loc de cifre, cu **X** pe cei omorâți, și pe monitorul 2. Poți ascunde numele și poți schimba separat mărimea portretelor și a numelor
+  - **Tracker în dungeon**: timp, XP, valoarea loot-ului, bossi și monștri rari, în trei forme și două stiluri. Îl redimensionezi liber
+  - **Bossi noi pe hărți** și locuri verificate din nou, în dungeonuri și raiduri. Dungeonurile noi, Scholomance și The Underbelly au plan propriu
+  - Iconiță pentru intrare, fără linii negre între bucățile hărților, nume care nu se mai acoperă între ele, titlul hărții pe fundal închis
+  - Lista de taste arată starea addonului cu verde sau roșu și are butoane pentru mărimi
+  - Merge și pe versiunea 1.60.2 a jocului (PTR)
 - **0.2.0.2 beta**: meniu nou în program, setări, mărimi presetate pentru hartă, harta se deschide singură la scanare și nu mai acoperă jocul
 - **0.2.0.1 beta**: reparații la harta mică, poze, scanare, oprire și taste
 - **0.2.0 beta**: design complet nou pentru fereastră, distanță și orientare la meniul rapid, logo nou
@@ -73,7 +80,8 @@ Se deschide cu `/hdrmap`, cu click pe butonul de la minimap sau cu o tastă alea
 | --- | --- |
 | **Home** | Unde ești, pornit/oprit, harta în open world, harta mică și comenzile |
 | **Quick menu** | Cum arată meniul rapid și ce comenzi apar în el |
-| **Keys** | Tastele pentru meniul rapid și pentru fereastră, butonul de la minimap |
+| **Tracker** | Forma, stilul, mărimea și ce arată trackerul. Cât e deschis tabul, vezi un exemplu pe ecran |
+| **Keys** | Tastele pentru meniul rapid, fereastră și tracker, butonul de la minimap |
 | **Guide** | Pașii de pornire |
 
 ### Meniul rapid
@@ -93,6 +101,7 @@ Poți alege comenzile din el, mărimea, distanța, câte stau pe un rând, orien
 | `/hdrmap world` | Pornește sau oprește harta live și în open world |
 | `/hdrmap small` | Arată sau ascunde o hartă mică a dungeonului, în joc. O muți trăgând de ea |
 | `/hdrmap names` | Arată sau ascunde numele bossilor pe harta din joc (`M`). Pe al doilea monitor apeși `N`. |
+| `/hdrmap tracker` | Deschide sau închide trackerul din dungeon: timp, XP din monștri, valoarea loot-ului la vendor, bossii omorâți și monștrii rari. Îi poți da o tastă din meniu, la **Keys** |
 | `/hdrmap scan` | Salvează dintr-o dată toate planurile. Cam patru minute, într-un oraș, cu programul deschis pe **Map**. Nu e obligatoriu, dar merită făcut o dată: după el, programul știe toate etajele |
 | `/hdrmap photo` | Reface pozele hărților de dungeon |
 | `/hdrmap off` / `/hdrmap on` | Oprește sau pornește addonul |
@@ -174,6 +183,6 @@ Dacă punctul e mereu deplasat pe un etaj, îl poți corecta: deschizi `M`, ții
 
 ## Surse
 
-Bossii, etajele și camerele din planurile de rezervă vin din [DungeonPlanner](https://github.com/xdk78/DungeonPlanner) și sursele lui (licență MIT, vezi `HdRMap/LICENSES.txt`). Fontul ferestrei este [Outfit](https://github.com/Outfitio/Outfit-Fonts) (SIL Open Font License, vezi `HdRMap/fonts/OFL.txt`). Imaginile dungeonurilor sunt ale Blizzard și le desenează jocul din fișierele lui; niciuna nu e inclusă aici.
+Bossii, etajele și camerele din planurile de rezervă vin din [DungeonPlanner](https://github.com/xdk78/DungeonPlanner) și sursele lui (licență MIT, vezi `HdRMap/LICENSES.txt`). Locurile și portretele bossilor sunt completate cu date din [CMaNGOS Classic-DB](https://github.com/cmangos/classic-db), [AllTheThings](https://github.com/ATTWoWAddon/AllTheThings) și [Forever Dungeon Routes](https://github.com/Checkov23/ForeverDungeonRoutes), iar numele monștrilor rari sunt verificate cu sursele trecute în același fișier. Fontul ferestrei este [Outfit](https://github.com/Outfitio/Outfit-Fonts) (SIL Open Font License, vezi `HdRMap/fonts/OFL.txt`). Imaginile dungeonurilor sunt ale Blizzard și le desenează jocul din fișierele lui; niciuna nu e inclusă aici.
 
-`tools/build_exe.ps1` face `HdR Map.exe` din codul aflat în `HdR Map.cmd`, cu compilatorul inclus în Windows. `tools/pack_zip.py` face arhiva de descărcat; pe GitHub se reface singură când se schimbă addonul sau programul. Locurile stăpânilor de zbor și marginile hărților sunt din tabelele jocului, luate de pe [wago.tools](https://wago.tools); `tools/build_markers.py` face din ele `Markers.lua`. `tools/build_places.py` află la fel locul planurilor din dungeonurile noi și scrie `Places.lua`. `tools/build_dungeons.py` regenerează `Dungeons.lua`, `tools/arrange_names.py` așază numele bossilor ca să nu se acopere, iar `python3 tests/run.py` (și cu `own.lua`) plus `luajit tests/live.lua HdRMap` testează addonul într-un joc simulat (are nevoie de `texlua`).
+`tools/build_exe.ps1` face `HdR Map.exe` din codul aflat în `HdR Map.cmd`, cu compilatorul inclus în Windows. `tools/pack_zip.py` face arhiva de descărcat; pe GitHub se reface singură când se schimbă addonul sau programul. Locurile stăpânilor de zbor și marginile hărților sunt din tabelele jocului, luate de pe [wago.tools](https://wago.tools); `tools/build_markers.py` face din ele `Markers.lua`. `tools/build_places.py` află la fel locul planurilor din dungeonurile noi și scrie `Places.lua`. `tools/build_dungeons.py` regenerează `Dungeons.lua`, `tools/arrange_names.py` așază numele bossilor ca să nu se acopere, iar `python3 tests/run.py` (și cu `own.lua`) plus `tests/live.lua`, `tests/menu.lua` și `tests/tracker.lua` (pornite cu `luajit`, urmate de `HdRMap`) testează addonul într-un joc simulat (are nevoie de `texlua`).
