@@ -1359,14 +1359,13 @@ namespace MinimapMonitor2
         readonly string cfg = Path.Combine(Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "MinimapMonitor2"), "config.txt");
         string MapDir { get { return Path.Combine(Path.GetDirectoryName(cfg), "maps"); } }
-        // In dungeon minimapul sta langa harta; in rest harta ia tot monitorul.
         bool Inside { get { return mode == Mode.Map && link != null && link.InInstance; } }
         // Pagina 31: poza hartii DungeonJournal, cu punctul lui live. Se poarta ca o harta de zona.
         bool Journal { get { return Inside && link.Page == 31; } }
         bool Dungeon { get { return Inside && link.Page != 31; } }
         // DungeonJournal isi arata harta live in joc: o oglindim pe toata fereastra.
         bool Live { get { return Inside && linked && (link.Big || mapImage == null) && link.LiveRect.Width >= 60 && link.LiveRect.Height >= 60; } }
-        bool Mirror { get { return mode == Mode.Minimap || Dungeon; } }
+        bool Mirror { get { return mode == Mode.Minimap; } }
 
         // Modul automat: ascuns langa ceas, apare in dungeon si se ascunde la iesire.
         readonly System.Threading.EventWaitHandle wake;
@@ -1836,21 +1835,6 @@ namespace MinimapMonitor2
             }
         }
 
-        Rectangle MapArea()
-        {
-            if (!Dungeon || !haveRegion) return ClientRectangle;
-            Rectangle a = MiniArea();
-            return new Rectangle(0, 0, a.Left, ClientSize.Height);
-        }
-
-        // Unde sta minimapul pe monitor.
-        Rectangle MiniArea()
-        {
-            if (!Dungeon) return ClientRectangle;
-            int side = Math.Min(ClientSize.Height, ClientSize.Width * 3 / 10);
-            return new Rectangle(ClientSize.Width - side, (ClientSize.Height - side) / 2, side, side);
-        }
-
         static Rectangle FitIn(Rectangle area, Size s)
         {
             double k = Math.Min((double)area.Width / s.Width, (double)area.Height / s.Height);
@@ -1861,7 +1845,7 @@ namespace MinimapMonitor2
         void DrawMap(Graphics g)
         {
             if (Live) return;   // oglinda acopera harta noastra
-            Rectangle area = MapArea();
+            Rectangle area = ClientRectangle;
             bool scanning = linked && link != null && link.Scan >= 0;
             if (mapImage == null || scanning)
             {
@@ -2224,7 +2208,7 @@ namespace MinimapMonitor2
             }
             ThumbProps p = new ThumbProps();
             p.Flags = 0x1F; // destinatie, sursa, opacitate, vizibil, doar zona client
-            p.Dest = ToRect(FitIn(select == null && !liveMap ? MiniArea() : ClientRectangle, from.Size));
+            p.Dest = ToRect(FitIn(ClientRectangle, from.Size));
             p.Source = ToRect(from);
             p.Opacity = 255; p.ClientOnly = true;
             p.Visible = select != null || liveMap || (Mirror && haveRegion);
@@ -2297,7 +2281,7 @@ namespace MinimapMonitor2
         {
             if (Live) return;
             if (Mirror) { Nudge(0, 0, closer ? -3 : 3); return; }
-            if (mode != Mode.Map) return;
+            if (mode != Mode.Map || Dungeon) return;
             zoom = Math.Max(1, Math.Min(8, closer ? zoom * 1.25 : zoom / 1.25));
             if (zoom < 1.01) zoom = 1;
             SaveConfig(); Invalidate();
@@ -2325,7 +2309,7 @@ namespace MinimapMonitor2
             if (mode == Mode.Menu) return base.ProcessCmdKey(ref msg, k);
             switch (k)
             {
-                case Keys.S: StartSelect(); return true;
+                case Keys.S: if (mode == Mode.Minimap) StartSelect(); return true;
                 case Keys.R: ToggleFull(); return true;
                 case Keys.P: if (mode == Mode.Map) UsePreset(mapFull ? 1 : (preset >= 3 ? 0 : preset + 1)); return true;
                 case Keys.PageUp: FlipPage(-1); return true;
@@ -2353,10 +2337,9 @@ namespace MinimapMonitor2
             // Intr-o fereastra mica textul ar acoperi harta.
             if (help && ClientSize.Width >= 800 && ClientSize.Height >= 450 && mode != Mode.Menu) t += (t.Length > 0 ? "\n\n" : "") + (mode == Mode.Minimap
                 ? "S  -  select minimap\nWheel, + / -  -  zoom\nArrows  -  move\n2  -  Map"
-                : (linked ? (Live || Journal ? "Live dungeon map" : "Addon: connected") : "Addon: sleeping or not found") + (wheelResize ? "\nWheel  -  resize\nCtrl + wheel, + / -  -  zoom" : "\nWheel, + / -  -  zoom\nCtrl + wheel  -  resize")
+                : (linked ? (Live || Journal ? "Live dungeon map" : "Addon: connected") : "Addon: sleeping or not found") + (wheelResize ? "\nWheel  -  resize" + (Dungeon ? "" : "\nCtrl + wheel, + / -  -  zoom") : (Dungeon ? "" : "\nWheel, + / -  -  zoom") + "\nCtrl + wheel  -  resize")
                     + "\nP  -  next size\nDrag edges  -  resize\nR / double-click  -  " + (mapFull ? "window" : "full screen")
-                    + (mapFull ? "" : "\nDrag inside  -  move") + (Dungeon ? "\nPageUp / PageDown  -  floor" : "") + "\n1  -  Minimap"
-                    + (Dungeon && !haveRegion ? " (pick it once\n      to see it here too)" : ""))
+                    + (mapFull ? "" : "\nDrag inside  -  move") + (Dungeon ? "\nPageUp / PageDown  -  floor" : "") + "\n1  -  Minimap")
                 + "\nM  -  other monitor\nH  -  hide this text\nEsc  -  menu";
             if (t.Length == 0 || mode == Mode.Menu) return;
             Graphics g = e.Graphics;

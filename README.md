@@ -147,7 +147,7 @@ Dungeonurile apărute în Forever și Scholomance nu au o hartă proprie în joc
 
 Când jocul nu arată destule repere, punctul nu dispare: merge mai departe după viteza ta, direcția camerei și tastele de mers, și e desenat mai șters, ca să știi că e doar estimat. La intrare pornește de la ușa dungeonului sau de unde ai intrat data trecută. Un punct estimat poate fi greșit cu zeci de yarzi, mai ales dacă te uiți mult timp în jos.
 
-În toate dungeonurile, și vechi, și noi, programul se uită și la minimapul de pe ecran: îl caută pe plan și pune punctul exact acolo, pentru că ești mereu în mijlocul minimapului. Minimapul trebuie să fie vizibil în joc și opțiunea `Rotate Minimap` să fie oprită. Programul doar privește ecranul, nu citește memoria jocului.
+În toate dungeonurile, și vechi, și noi, programul se uită și la minimapul de pe ecran: îl caută pe plan și pune punctul exact acolo, pentru că ești mereu în mijlocul minimapului. Minimapul trebuie să fie vizibil în joc și opțiunea `Rotate Minimap` să fie oprită. Programul doar privește ecranul, nu citește memoria jocului. Pe monitorul 2 se vede doar harta mare, nu și minimapul.
 
 În dungeonurile vechi, harta jocului e desenată de mână și nu seamănă cu minimapul. De aceea addonul compune o a doua planșă, din imaginile de minimap ale jocului, iar programul caută pe ea. Dacă minimapul nu se potrivește cu etajul știut, programul îl caută și pe celelalte etaje și schimbă singur harta. Punctul tot poate lipsi sau poate fi doar estimat când minimapul e acoperit, întunecat sau arată o cameră foarte mică.
 
