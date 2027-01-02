@@ -2,7 +2,7 @@
 -- Look: three colors only (graphite, warm white, orange), hairlines instead of boxes. Green and red mean on and off.
 
 local _, ns = ...
-local DIR = "Interface\\AddOns\\HdRMapMod\\"
+local DIR = "Interface\\AddOns\\HdRMap\\"
 local LOGO = "logo_w"   -- minimap (the addon list takes its picture from the .toc); the window has the flat one, "logo_b"
 local LINK = "https://github.com/tpggaming97-cloud/HdR-Map"
 local LIGHT, REGULAR, MEDIUM = DIR .. "fonts\\Outfit-Light.ttf", DIR .. "fonts\\Outfit-Regular.ttf", DIR .. "fonts\\Outfit-Medium.ttf"
@@ -203,7 +203,7 @@ local function Use(c) Run(c[8] and c[8](not c[7]()) or c[1]) end
 -- The keys: one for this window, one for the quick menu -----------------------------------------------------------------
 
 local menu, Toggle, QuickToggle, QuickKey
-local KEYS = { key = "HdRMapModMenuButton", quickKey = "HdRMapModQuickButton" }
+local KEYS = { key = "HdRMapMenuButton", quickKey = "HdRMapQuickButton" }
 local owner = {}
 for name, frame in pairs(KEYS) do
     local b = CreateFrame("Button", frame, UIParent)
@@ -333,7 +333,7 @@ local function Tiles(f, each)
 end
 
 local function BuildQuick()
-    local f = CreateFrame("Frame", "HdRMapModQuick", UIParent)
+    local f = CreateFrame("Frame", "HdRMapQuick", UIParent)
     quick = f
     f:Hide()
     f:SetFrameStrata("DIALOG")
@@ -353,7 +353,7 @@ local function BuildQuick()
         end)
     end
     Drag(f)
-    if UISpecialFrames then table.insert(UISpecialFrames, "HdRMapModQuick") end
+    if UISpecialFrames then table.insert(UISpecialFrames, "HdRMapQuick") end
     -- what the tile under the mouse does, on its own small box below, only while there is something to say
     local say = CreateFrame("Frame", nil, f)
     say:SetFrameLevel(f:GetFrameLevel() + 4)
@@ -860,7 +860,7 @@ local function GuidePage()
 end
 
 local function Build()
-    local f = CreateFrame("Frame", "HdRMapModMenu", UIParent)
+    local f = CreateFrame("Frame", "HdRMapMenu", UIParent)
     menu = f
     f:Hide()
     f:SetSize(W, H)
@@ -874,12 +874,12 @@ local function Build()
     f:SetScript("OnDragStart", f.StartMoving)
     f:SetScript("OnDragStop", f.StopMovingOrSizing)
     Rounded(f, "BACKGROUND", "r_fill")(BACK)
-    if UISpecialFrames then table.insert(UISpecialFrames, "HdRMapModMenu") end
+    if UISpecialFrames then table.insert(UISpecialFrames, "HdRMapMenu") end
     Picture(f, "logo_b_s", 34, { 1, 1, 1 }):SetPoint("LEFT", f, "TOPLEFT", SIDE - 6, -TOP / 2)
     local name = Text(f, 16, "HdR Map", INK, MEDIUM)
     name:SetPoint("LEFT", f, "TOPLEFT", SIDE + 38, -TOP / 2)
     local get = C_AddOns and C_AddOns.GetAddOnMetadata
-    Text(f, 13, tostring(get and get("HdRMapMod", "Version") or ""), GREY):SetPoint("LEFT", name, "RIGHT", 10, -1)
+    Text(f, 13, tostring(get and get("HdRMap", "Version") or ""), GREY):SetPoint("LEFT", name, "RIGHT", 10, -1)
     local close = CreateFrame("Button", nil, f)
     close:SetSize(36, 36)
     close:SetPoint("CENTER", f, "TOPRIGHT", -SIDE - 7, -TOP / 2)
@@ -946,7 +946,7 @@ end
 Toggle = function() if menu and menu:IsShown() then menu:Hide() else Open() end end
 ns.ToggleMenu = Toggle
 ns.ToggleQuick = QuickToggle
-function HdRMapMod_Toggle() Toggle() end   -- the game's own addon list next to the minimap
+function HdRMap_Toggle() Toggle() end   -- the game's own addon list next to the minimap
 
 -- Minimap -------------------------------------------------------------------------------------------------------------
 
@@ -962,7 +962,7 @@ end
 
 local function MakeButton()
     if button or not Minimap then return end
-    local b = CreateFrame("Button", "HdRMapModMinimapButton", Minimap)
+    local b = CreateFrame("Button", "HdRMapMinimapButton", Minimap)
     button = b
     b:SetSize(32, 32)
     b:SetFrameStrata("MEDIUM")
@@ -1020,6 +1020,15 @@ local function Welcome()
     Open("guide")
 end
 
+-- Until 0.2.0.2 the folder was called HdRMapMod. If it is still there, the game loads it first (OptionalDeps), so its
+-- settings are already in HdRMapModDB and get saved under the new name too. Then the old one is turned off.
+local function LeaveOldFolder()
+    local a = C_AddOns
+    if not (a and a.IsAddOnLoaded and a.DisableAddOn and a.IsAddOnLoaded("HdRMapMod")) then return end
+    a.DisableAddOn("HdRMapMod")
+    print("|cfff2a154HdR Map|r: your settings moved to the new folder, HdRMap. Type |cfff2a154/reload|r now. After that you can delete the old folder, HdRMapMod.")
+end
+
 local login = CreateFrame("Frame")
 login:RegisterEvent("PLAYER_REGEN_DISABLED")
 login:RegisterEvent("PLAYER_LOGIN")
@@ -1029,6 +1038,7 @@ login:SetScript("OnEvent", function(_, event)
     if event == "PLAYER_REGEN_DISABLED" then if ns.StopKey then ns.StopKey() end return end
     if event == "PLAYER_LOGIN" or bindLater then Bind() end
     if event == "PLAYER_LOGIN" then
+        LeaveOldFolder()
         ns.MinimapButton()
         C_Timer.After(5, Welcome)
     end

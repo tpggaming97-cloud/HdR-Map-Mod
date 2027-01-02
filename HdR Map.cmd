@@ -1,6 +1,6 @@
 @echo off
 rem HdR Map - minimapul si harta pe monitorul 2: oglindeste live o zona din fereastra WoW.
-rem Minimapul: oglindire de ferestre din Windows (DWM). Harta: citeste de pe ecran linia de pixeli desenata de addonul HdRMapMod.
+rem Minimapul: oglindire de ferestre din Windows (DWM). Harta: citeste de pe ecran linia de pixeli desenata de addonul HdRMap.
 rem Nu citeste memoria jocului, nu ii trimite taste sau clickuri si nu foloseste internetul.
 set "MM2_SELF=%~f0"
 start "HdR Map" /min powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -Command "try { $t=[IO.File]::ReadAllText($env:MM2_SELF); $m='//CS'+'START'; Add-Type -IgnoreWarnings -TypeDefinition $t.Substring($t.IndexOf($m)) -ReferencedAssemblies System.Windows.Forms,System.Drawing; [MinimapMonitor2.Program]::Run() } catch { $e=(($Error | Select-Object -First 8 | ForEach-Object { $x=$_.Exception.Message; $x.Substring(0,[Math]::Min(300,$x.Length)) }) -join [string][char]10); Add-Type -AssemblyName System.Windows.Forms; [void][Windows.Forms.MessageBox]::Show($e,'HdR Map - error') }"

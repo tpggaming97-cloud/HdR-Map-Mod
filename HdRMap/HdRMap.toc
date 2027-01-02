@@ -3,11 +3,11 @@
 ## Notes: Dungeon maps with bosses on M, and your position for the HdR Map window on your second monitor.
 ## Author: HdR
 ## Version: 0.2.0.2 beta
-## IconTexture: Interface\AddOns\HdRMapMod\logo_w
-## AddonCompartmentFunc: HdRMapMod_Toggle
+## IconTexture: Interface\AddOns\HdRMap\logo_w
+## AddonCompartmentFunc: HdRMap_Toggle
 ## SavedVariables: HdRMapModDB
-## OptionalDeps: ForeverDungeonJournal
+## OptionalDeps: ForeverDungeonJournal, HdRMapMod
 
 Dungeons.lua
-HdRMapMod.lua
+HdRMap.lua
 Menu.lua

@@ -26,7 +26,8 @@ jobs:
           BEFORE: ${{ github.event.before }}
         run: |
           version_at() {
-            git show "$1:HdRMapMod/HdRMapMod.toc" | tr -d '\r' | sed -n 's/^## Version: *//p' | head -n 1
+            # The folder was called HdRMapMod until 0.2.0.2.
+            { git show "$1:HdRMap/HdRMap.toc" 2>/dev/null || git show "$1:HdRMapMod/HdRMapMod.toc"; } | tr -d '\r' | sed -n 's/^## Version: *//p' | head -n 1
           }
           new=$(version_at HEAD)
           if [ -z "$new" ]; then echo "::error::No version found in the .toc"; exit 1; fi
@@ -86,7 +87,7 @@ jobs:
           VERSION: ${{ steps.check.outputs.version }}
           ADDON: HdR Map
           URL: https://github.com/tpggaming97-cloud/HdR-Map/archive/refs/heads/main.zip
-          CARD: 'HdRMapMod/fonts/Outfit-Medium.ttf #1D1206 #F2A154'
+          CARD: 'HdRMap/fonts/Outfit-Medium.ttf #1D1206 #F2A154'
         run: |
           if [ -z "$WEBHOOK" ]; then echo "::error::Add the DISCORD_WEBHOOK secret in Settings > Secrets and variables > Actions"; exit 1; fi
           text="**$ADDON** has been updated to **$VERSION**"
