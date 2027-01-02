@@ -17,6 +17,9 @@ local ENDS = {
     [129] = { 4 }, [189] = { 2, 4, 5, 8 }, [209] = { 8 }, [229] = { 9, 14 }, [230] = { 19 }, [289] = { 13 }, [309] = { 10 }, [329] = { 8, 14 },
     [349] = { 8 }, [409] = { 10 }, [429] = { 5, 10, 17 }, [469] = { 8 }, [509] = { 6 }, [531] = { 9 }, [533] = { 15 },
 }
+-- Bosses that only come when players call them, or that nobody has to kill: they are in the tracker from the moment you meet
+-- them, and count neither for the clock nor in "3 / 14".
+local EXTRA = { [229] = { 15, 16 }, [230] = { 20, 21 }, [289] = { 14, 15 }, [329] = { 15, 16, 17 }, [429] = { 18 }, [3052] = { 9 } }
 
 local function DB()
     HdRMapModDB = HdRMapModDB or {}
@@ -27,7 +30,7 @@ local function Words(v) v = Plain(v) return type(v) == "string" and v or nil end
 
 -- The run --------------------------------------------------------------------------------------------------------------
 
--- HdRMapModDB.run = { map, start (the first kill; nil before), seen, xp, loot, open, over (done, and you went out), dead = { [boss] = seconds }, rare = { [place in the list or 0] = "up" or seconds } }
+-- HdRMapModDB.run = { map, start (the first kill; nil before), seen, xp, loot, open, over (done, and you went out), dead = { [boss] = seconds }, met = { [extra boss] = true }, rare = { [place in the list or 0] = "up" or seconds } }
 -- Kept in the saved settings, so a /reload, a death or a lost connection changes nothing.
 local run, bosses, rares, byName, byId   -- of the dungeon you are in; nil outside
 local view                               -- what stands there is not being played: "sample" or "last", your last run, outside
@@ -49,6 +52,9 @@ local function Enter(iid, how, sample)
                 bosses[#bosses + 1] = { n = b[1], name = b[4] }
             end
         end
+    end
+    for _, n in ipairs(EXTRA[iid] or {}) do
+        for _, b in ipairs(bosses) do if b.n == n then b.extra = true end end
     end
     table.sort(bosses, function(a, b) return a.n < b.n end)
     for i, r in ipairs(ns.Rares[iid] or {}) do rares[i] = { n = -i, name = r[2], id = r[1] } end
@@ -72,7 +78,8 @@ local function Done()
     local last, when, all = nil, -1, true
     for _, b in ipairs(bosses) do
         local at = run.dead[b.n]
-        if not at then all = false elseif at >= when then last, when = b.n, at end
+        if b.extra then at = nil elseif not at then all = false end
+        if at and at >= when then last, when = b.n, at end
     end
     if not run.start or not last then return nil end
     if all then return when end
@@ -108,9 +115,19 @@ local function Kill(n)
     dirty = true
 end
 local function Spawned(n)
-    if n > 0 or run.rare[-n] then return end
+    if n > 0 then
+        run.met = run.met or {}
+        if not run.met[n] then run.met[n], dirty = true, true end
+        return
+    end
+    if run.rare[-n] then return end
     run.rare[-n] = "up"
     dirty = true
+end
+local function Met(fight, name)
+    for _, n in ipairs(Plain(fight) and ns.Fights[fight] or {}) do if n > 0 then Spawned(n) end end
+    local n = Words(name) and byName[name:lower()]
+    if n then Spawned(n) end
 end
 local function KillName(name)
     local n = name and byName[name:lower()]
@@ -483,9 +500,10 @@ local function Fit(fits)
     return SMALL
 end
 local function Gap(size) return math.max(5, math.floor(size * 0.27 + 0.5)) end
+local stops = {}           -- the bosses in the window: all but the extra ones you have not met
 local DRAW = {}
 function DRAW.panel(rare, w, h)
-    local many, own = #bosses > 10, w
+    local many, own = #stops > 10, w
     w = math.max(220, w or 300)
     local top, room = Top(w, 76, 34) + 14, w - PAD * 2
     local function Per(size, gap, wide) return math.max(1, math.floor((wide + gap) / (size + gap))) end
@@ -496,12 +514,12 @@ function DRAW.panel(rare, w, h)
         local function Sizes(v) return v, Gap(v), math.max(SMALL, math.floor(v * 0.77 + 0.5)) end
         local function Tall(v)
             local a, g, c = Sizes(v)
-            return top + Rows(bosses, a, g, room) + (#rare > 0 and 18 + Rows(rare, c, Gap(c), room - 48) or 0) + PAD
+            return top + Rows(stops, a, g, room) + (#rare > 0 and 18 + Rows(rare, c, Gap(c), room - 48) or 0) + PAD
         end
         size, gap, small = Sizes(Fit(function(v) return v <= room - 48 and Tall(v) <= h end))
         apart = Gap(small)
     end
-    local y = top + Trail(bosses, PAD, top, size, gap, Per(size, gap, room), true)
+    local y = top + Trail(stops, PAD, top, size, gap, Per(size, gap, room), true)
     if #rare > 0 then
         At(win.rare, "TOPLEFT", PAD, -y - 18 - small / 2 + 7)
         y = y + 18 + Trail(rare, PAD + 48, y + 18, small, apart, Per(small, apart, room - 48))
@@ -510,11 +528,11 @@ function DRAW.panel(rare, w, h)
 end
 
 function DRAW.list(rare, w, h)
-    local many = #bosses > 10
+    local many = #stops > 10
     w = math.max(220, w or 268)
     local y, size, step = Top(w, 64, 26) + 10, many and 20 or 26, many and 25 or 34
     if h then
-        step = math.floor((h - y - 6 - (#rare > 0 and 11 or 0)) / (#bosses + #rare))
+        step = math.floor((h - y - 6 - (#rare > 0 and 11 or 0)) / (#stops + #rare))
         step = math.max(SMALL + 4, math.min(60, step))
         size = math.floor(step * 0.78)
     end
@@ -537,7 +555,7 @@ function DRAW.list(rare, w, h)
             y = y + step
         end
     end
-    Rows(bosses, true)
+    Rows(stops, true)
     if #rare > 0 then
         Hair(3, PAD, y + 1, w - PAD * 2, 1)
         y = y + 11
@@ -556,7 +574,7 @@ function DRAW.bar(rare, w, h)
         local function Lines(v)
             local g = Gap(v)
             local rows = math.max(1, math.floor((h - 14 + g) / (v + g)))
-            return g, math.max(1, math.ceil(#bosses / rows)), math.max(1, math.ceil(#rare / rows))
+            return g, math.max(1, math.ceil(#stops / rows)), math.max(1, math.ceil(#rare / rows))
         end
         local function Wide(v)
             local g, a, b = Lines(v)
@@ -565,7 +583,7 @@ function DRAW.bar(rare, w, h)
         size = Fit(function(v) return v <= h - 14 and Wide(v) <= room end)
         gap, per, few = Lines(size)
     else
-        h = math.max(58, math.max(1, math.ceil(#bosses / per), math.ceil(#rare / few)) * (size + gap) + 14)
+        h = math.max(58, math.max(1, math.ceil(#stops / per), math.ceil(#rare / few)) * (size + gap) + 14)
     end
     Letters(win.place, 12, look.place, U.MEDIUM)
     Letters(win.clock, 26, look.value, U.LIGHT)
@@ -582,7 +600,7 @@ function DRAW.bar(rare, w, h)
         Trail(list, x, (h - rows * (size + gap) + gap) / 2, size, gap, cut, road)
         x = x + math.min(cut, #list) * (size + gap) - gap + 15
     end
-    Part(bosses, per, true)
+    Part(stops, per, true)
     if #rare > 0 then
         Hair(2, x, 12, 1, h - 24)
         x = x + 15
@@ -631,11 +649,15 @@ local function Draw()
     local c = look.label
     f.xp:SetText(("|cff%02x%02x%02xXP|r "):format(c[1] * 255, c[2] * 255, c[3] * 255) .. Thousands(run.xp))
     f.loot:SetText(Coins(run.loot))
-    local down = 0
-    for _, b in ipairs(bosses) do if run.dead[b.n] then down = down + 1 end end
+    local down, of = 0, 0
+    stops = {}
+    for _, b in ipairs(bosses) do
+        if not b.extra then of, down = of + 1, down + (run.dead[b.n] and 1 or 0) end
+        if not b.extra or run.dead[b.n] or run.met and run.met[b.n] then stops[#stops + 1] = b end
+    end
     f.done = Done()
     if f.done then f.clock:SetTextColor(LIVE[1], LIVE[2], LIVE[3]) end
-    f.count:SetText(down .. "|cff8a8d95 / " .. #bosses .. "|r")
+    f.count:SetText(down .. "|cff8a8d95 / " .. of .. "|r")
     local rare = {}
     if not DB().trackerNoRare then
         for i, r in ipairs(rares) do rare[i] = r end
@@ -847,6 +869,7 @@ SlashCmdList.HDRMAPMOD = function(msg)
 end
 
 local EVENTS = {
+    ENCOUNTER_START = Met,
     ENCOUNTER_END = function(id, name, _, _, success, units) if Plain(success) == 1 then Won(id, name, units) end end,
     BOSS_KILL = function(id, name) Won(id, name) end,
     CHAT_MSG_COMBAT_XP_GAIN = function(text) Monster(Words(text)) end,
