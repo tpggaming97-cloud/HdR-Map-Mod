@@ -59,7 +59,7 @@ WorldMapFrame = { HookScript = function(_, _, f) onHide[#onHide + 1] = f end, Is
   EnumeratePinsByTemplate = function() local d = released; return function() if not d then d = true; return pin end end end }
 HdRMapModDB = { world = true }
 local ns = {}
-for _, f in ipairs({ "Dungeons.lua", "Markers.lua", "Places.lua", "Rooms.lua", "Position.lua", "HdRMap.lua" }) do assert(loadfile(dir .. "/" .. f))("HdRMap", ns) end
+for _, f in ipairs({ "Dungeons.lua", "Markers.lua", "Places.lua", "Rooms.lua", "Faces.lua", "Position.lua", "HdRMap.lua" }) do assert(loadfile(dir .. "/" .. f))("HdRMap", ns) end
 ns.PrintCommands = function() end; ns.ToggleMenu = function() end
 local strip = frames.HdRMapFrame
 -- the 130 blocks are the first textures the strip made: catch them through SetColorTexture order

@@ -13,6 +13,7 @@ Markers.lua
 Places.lua
 Rooms.lua
 Rooms1602.lua
+Faces.lua
 Position.lua
 HdRMap.lua
 Menu.lua

@@ -3,9 +3,9 @@ local dir = arg[1]
 local src = assert(io.open((arg[0]:gsub("own%.lua$", "sim.lua")))):read("*a")
 -- the fake game of sim.lua, up to the first run
 local head = src:sub(1, src:find('print("hash"', 1, true) - 1)
-head = head:gsub('for _, f in ipairs%({ "Dungeons.lua", "Markers.lua", "Places.lua", "Rooms.lua", "Position.lua", "HdRMap.lua" }%) do', function()
+head = head:gsub('for _, f in ipairs%({ "Dungeons.lua", "Markers.lua", "Places.lua", "Rooms.lua", "Faces.lua", "Position.lua", "HdRMap.lua" }%) do', function()
   return [[IsAltKeyDown = function() return true end; GetCursorPosition = function() return cursor[1], cursor[2] end
-for _, f in ipairs({ "Dungeons.lua", "Markers.lua", "Places.lua", "Rooms.lua", "Position.lua", "HdRMap.lua" }) do]] end)
+for _, f in ipairs({ "Dungeons.lua", "Markers.lua", "Places.lua", "Rooms.lua", "Faces.lua", "Position.lua", "HdRMap.lua" }) do]] end)
 head = head:gsub("dump%(tag%) end end", "dump(tag); count = (count or 0) + 1 end end")
 local body = [[
 time, date = os.time, os.date
@@ -121,5 +121,22 @@ do
   print("without the arrow, by the minimap alone: ok")
 end
 print("DungeonJournal and our own position do not meet: ok")
+do  -- the faces of the bosses: asked from the game once, then the plan is photographed with them
+  local model, drawnLooks, was = nil, {}, CreateFrame
+  CreateFrame = function(kind, ...) local f = was(kind, ...); if kind == "PlayerModel" then model = f
+    rawset(f, "SetCreature", function(_, id) f.id = id end); rawset(f, "ClearModel", function() f.id = nil end); rawset(f, "GetDisplayInfo", function() return f.id ~= 258924 and f.id and f.id % 1000 or 0 end) end return f end
+  SetPortraitTextureFromCreatureDisplayID = function(t, look) assert(t and look > 0); drawnLooks[look] = true end
+  UnitName = function() return "Nobody" end
+  HdRMapModDB.photos = { ["2970:1"] = true, ["r2970:1"] = true }; HdRMapModDB.look, HdRMapModDB.faces = nil, nil
+  iid = 2970; live = nil; combat = false; open = false; run("faces", 60)
+  local n = 0; for _ in pairs(HdRMapModDB.faces) do n = n + 1 end
+  assert(n == 5 and HdRMapModDB.faces["2970:1"] == 905 and not HdRMapModDB.faces["2970:2"], "faces learned " .. n)
+  assert(drawnLooks[905] and drawnLooks[42], "faces not drawn"); assert(HdRMapModDB.photos["2970:1"] and HdRMapModDB.photos["r2970:1"], "no new picture with the faces")
+  rawset(model, "SetUnit", function() model.id = 7777 end); UnitName = function() return "Var'Taka" end; run("faces", 60)
+  assert(HdRMapModDB.faces["2970:2"] == 777 and HdRMapModDB.photos["2970:1"], "not learned from the target")
+  SlashCmdList.HDRMAPMOD("names"); assert(HdRMapModDB.noNames and not HdRMapModDB.photos["2970:1"] and HdRMapModDB.photos["r2970:1"]); run("faces", 60); assert(HdRMapModDB.photos["2970:1"])
+  SlashCmdList.HDRMAPMOD("names"); assert(not HdRMapModDB.noNames); CreateFrame = was
+  print("faces of the bosses: ok")
+end
 ]]
 assert(loadstring(head .. body, "=own"))(dir)

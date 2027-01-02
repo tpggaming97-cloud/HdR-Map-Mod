@@ -212,8 +212,14 @@ end
 local function Pin(i)
     local p = pins[i]
     if not p then
-        p = { Disc(marks, 26, 0.05, 0.05, 0.06, "BORDER"), Disc(marks, 22, 0.965, 0.635, 0.306), Text(marks, 13), Text(marks, 14) }
-        p[3]:SetTextColor(1, 1, 1)
+        -- An orange ring and the boss in it; a skull where the game gives no face.
+        p = { Disc(marks, 34, 0.965, 0.635, 0.306, "BORDER"), Disc(marks, 30, 0.07, 0.07, 0.08), Disc(marks, 30, 0, 0, 0), Text(marks, 12) }
+        p[3]:SetDrawLayer("ARTWORK", 2)
+        p.skull = marks:CreateTexture(nil, "ARTWORK")
+        p.skull:SetDrawLayer("ARTWORK", 1)
+        p.skull:SetSize(18, 18)
+        p.skull:SetTexture("Interface\\TargetingFrame\\UI-TargetingFrame-Skull")
+        p.skull:SetPoint("CENTER", p[2])
         pins[i] = p
     end
     return p
@@ -228,6 +234,13 @@ hereText:SetPoint("CENTER", here)
 hereText:SetTextColor(1, 1, 1)
 
 local drawn            -- "iid:page" now on the canvas
+local faced = 0        -- when a face was last put on it: the game draws it a moment later
+-- The number of a boss's look in the game: known, or learned from the game (see LearnFaces).
+local function Look(iid, n)
+    local v = ns.Faces and ns.Faces[iid] and ns.Faces[iid][n]
+    local learned = HdRMapModDB and HdRMapModDB.faces
+    return v and v > 0 and v or learned and learned[iid .. ":" .. n] or nil
+end
 local used = 0
 local cells = {}       -- see DrawSheet
 local function DrawPage(iid, page)
@@ -270,15 +283,24 @@ local function DrawPage(iid, page)
     for i = 1, math.max(#pins, #p.bosses) do
         local b, pin = p.bosses[i], Pin(i)
         for _, part in ipairs(pin) do part:SetShown(b ~= nil) end
+        pin.skull:SetShown(b ~= nil)
         if b then
             for k = 1, 3 do
                 pin[k]:ClearAllPoints()
                 pin[k]:SetPoint("CENTER", marks, "TOPLEFT", b[2], -b[3])
             end
-            pin[3]:SetText(b[1])
+            -- Two bosses close to each other get smaller circles.
+            local size = 34
+            for _, o in ipairs(p.bosses) do if o ~= b then size = math.max(20, math.min(size, math.sqrt((o[2] - b[2]) ^ 2 + (o[3] - b[3]) ^ 2))) end end
+            pin[1]:SetSize(size, size); pin[2]:SetSize(size - 4, size - 4); pin[3]:SetSize(size - 4, size - 4)
+            local look = Look(iid, b[1])
+            if look and SetPortraitTextureFromCreatureDisplayID and pcall(SetPortraitTextureFromCreatureDisplayID, pin[3], look) then
+                faced = GetTime()
+            else pin[3]:Hide() end
             pin[4]:ClearAllPoints()
-            pin[4]:SetPoint("CENTER", marks, "TOPLEFT", b[5], -b[6])
-            pin[4]:SetText(b[1] .. ". " .. b[4])
+            pin[4]:SetPoint("CENTER", marks, "TOPLEFT", b[5], -b[3] - (b[6] - b[3]) * 1.15)
+            pin[4]:SetText(b[4])
+            pin[4]:SetShown(not (HdRMapModDB and HdRMapModDB.noNames))
         end
     end
     for i = 1, math.max(#doors, #p.doors) do
@@ -395,6 +417,7 @@ local function Loaded(list, count)
     return true
 end
 local function PageLoaded()
+    if marks:IsShown() and GetTime() - faced < 0.8 then return false end
     if art:IsShown() then return Loaded(tiles, used) end
     for _, c in ipairs(cells) do if c:IsShown() and not Loaded(c.pics, c.used) then return false end end
     return true
@@ -847,6 +870,82 @@ local function Photos()
     return HdRMapModDB.photos
 end
 
+-- What the plans look like changed: take the pictures of them again. The sheets for the minimap stay.
+local planTries = {}
+local function PlansAgain(only)
+    for key in pairs(Photos()) do
+        if type(key) == "string" and key:find("^%d+:") and (not only or key == only) then
+            Photos()[key], planTries[key] = nil, nil
+            copied["o" .. key], copied["p" .. key] = nil, nil
+        end
+    end
+    drawn = nil
+end
+
+-- The looks we do not know, asked from the game with a model nobody sees: by the number of the creature, or from the boss itself
+-- when it is your target. Kept, so every boss is asked for once.
+local LearnFaces
+do
+local LOOK = 2         -- how the circles look; the pictures with older ones are taken again
+local learner, asked, asking, askedAt = nil, {}, nil, 0
+local function Learned(iid, n, look)
+    HdRMapModDB = HdRMapModDB or {}
+    HdRMapModDB.faces = HdRMapModDB.faces or {}
+    HdRMapModDB.faces[iid .. ":" .. n] = look
+    for page, p in ipairs(ns.Dungeons[iid].pages) do
+        for _, b in ipairs(p.bosses) do if b[1] == n then PlansAgain(iid .. ":" .. page) end end
+    end
+end
+local function Ask(way, what)
+    if not learner then
+        learner = CreateFrame("PlayerModel", nil, UIParent)
+        learner:SetSize(1, 1)
+        learner:SetPoint("TOPLEFT")
+        learner:SetAlpha(0)
+    end
+    learner:Show()
+    pcall(learner.ClearModel, learner)
+    pcall(learner[way], learner, what)
+end
+local function Answer()
+    local ok, look = pcall(learner.GetDisplayInfo, learner)
+    look = ok and Plain(look)
+    return type(look) == "number" and look > 0 and look or nil
+end
+-- True while it waits for the game; then the picture of the plan waits too.
+function LearnFaces(now)
+    HdRMapModDB = HdRMapModDB or {}
+    if ns.Faces and HdRMapModDB.look ~= LOOK then HdRMapModDB.look = LOOK; PlansAgain() end
+    if asking then
+        local look = now - askedAt > 0.2 and Answer()
+        if look then Learned(asking[1], asking[2], look) elseif now - askedAt < 2 then return true end
+        asking = nil
+        learner:Hide()
+    end
+    local iid = state.instance and state.map
+    local d = iid and ns.Dungeons[iid]
+    if not d or not SetPortraitTextureFromCreatureDisplayID or InCombatLockdown() then return false end
+    local target = UnitExists("target") and Plain(UnitName("target"))
+    for _, p in ipairs(d.pages) do
+        for _, b in ipairs(p.bosses) do
+            local n, key = b[1], iid .. ":" .. b[1]
+            local who = not Look(iid, n) and ns.Faces and ns.Faces[iid] and ns.Faces[iid][n]
+            if who and not asked[key] then
+                asked[key], asking, askedAt = true, { iid, n }, now
+                Ask("SetCreature", -who)
+                return true
+            end
+            if target == b[4] and not Look(iid, n) and not asked["t" .. key] then
+                asked["t" .. key], asking, askedAt = true, { iid, n }, now
+                Ask("SetUnit", "target")
+                return true
+            end
+        end
+    end
+    return false
+end
+end
+
 -- The plans of the new dungeons are made of the game's minimap pictures; for the old ones the window has DrawSheet's picture. So
 -- it can look for what the minimap shows there, and the middle of the minimap is where we are. Here: where the minimap is on the screen and how much of the plan it shows.
 local RADIUS = { [0] = 700 / 3, 200, 500 / 3, 400 / 3, 100, 200 / 3 }   -- yards by zoom, outdoors and indoors; the window tries others too
@@ -993,11 +1092,11 @@ end
 
 -- The same for our own plans: without DungeonJournal every floor is shown once for two seconds and its picture is taken,
 -- so M is never needed. planShot is the floor being shown.
-local planShot, planSince, planKey, planTries = nil, 0, nil, {}
+local planShot, planSince, planKey = nil, 0, nil
 local function PlanShot(now, open, dungeon)
     local key = state.instance and dungeon and Own() and not open and not InCombatLockdown() and not dungeon.pages[state.page].noart
         and state.map .. ":" .. state.page
-    if not key or planShot and (planShot.key ~= key or now - planShot.time > 9) then
+    if not key or planShot and (planShot.key ~= key or now - planShot.time > 12) then
         if planShot then planShot = nil; CopyStop() end
         planKey = nil
         return false
@@ -1234,7 +1333,7 @@ local function ScanStart()
         end
     end
     CopyStop()
-    Say("saving " .. #scan.list .. " pictures of the dungeon maps, about three minutes. Keep the HdR Map program open (it switches to the map by itself) and do not cover the game. Type /hdrmap scan again to stop.")
+    Say("saving " .. #scan.list .. " pictures of the dungeon maps, about four minutes. Keep the HdR Map program open (it switches to the map by itself) and do not cover the game. Type /hdrmap scan again to stop.")
 end
 
 local function ScanStep(now)
@@ -1283,7 +1382,8 @@ local function UpdateMap(now, dungeon)
         local text = "HdR Map" .. (#dungeon.pages > 1 and "  -  mouse wheel: other floor" or "")
         if barText.now ~= text then barText.now = text; barText:SetText(text) end
     end
-    local pictured = not planned and PlanShot(now, open, dungeon)
+    local learning = dungeon and LearnFaces(now)
+    local pictured = not planned and not learning and PlanShot(now, open, dungeon)
     if pictured then
         PlacePlan(nil)
         local floor = state.map .. ":" .. state.page
@@ -1643,7 +1743,7 @@ Layout()
 -- What the menu shows.
 function ns.Info()
     local name = state.instance and Plain((GetInstanceInfo())) or nil
-    return { on = enabled, world = StaysAwake(), small = smallMode == "shown", inside = state.instance, place = type(name) == "string" and name or nil,
+    return { on = enabled, world = StaysAwake(), small = smallMode == "shown", names = not (HdRMapModDB and HdRMapModDB.noNames), inside = state.instance, place = type(name) == "string" and name or nil,
         exact = here31 ~= nil and here31.x ~= nil, room = state.hasPos and not here31, own = Own(), ready = Own() or Journal() ~= nil, mini = here31 ~= nil and here31.own and not here31.x,
         plans = HdRMapModDB and HdRMapModDB.plans or false }
 end
@@ -1671,6 +1771,13 @@ SlashCmdList.HDRMAPMOD = function(msg)
         HdRMapModDB.photos = {}
         shotTries, shotId, planTries, planKey = {}, nil, {}, nil
         Say("the pictures of the dungeon maps will be taken again, a few seconds after you enter each floor.")
+        return
+    end
+    if msg == "names" then
+        HdRMapModDB = HdRMapModDB or {}
+        HdRMapModDB.noNames = not HdRMapModDB.noNames or nil
+        PlansAgain()
+        Say((HdRMapModDB.noNames and "boss names are hidden" or "boss names are shown") .. ". Monitor 2 follows a few seconds after you stand still out of combat.")
         return
     end
     if msg == "small" then

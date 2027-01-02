@@ -185,7 +185,9 @@ ns.Commands = {
         function() return ns.Info().world end, nil, "Outside" },
     { "small", "Small map", "The dungeon map on this screen too", "a small dungeon map on your screen", "i_small", nil,
         function() return ns.Info().small end, nil, "Small map" },
-    { "scan", "Save all maps", "In a city, about 150 seconds", "saves all dungeon maps (in a city, 150 seconds)", "i_scan", "Start", nil, nil, "Save maps" },
+    { "names", "Boss names", "Under the faces on the dungeon maps", "shows or hides the boss names on the maps", "i_names", nil,
+        function() return ns.Info().names end, nil, "Boss names" },
+    { "scan", "Save all maps", "In a city, about four minutes", "saves all dungeon maps (in a city, four minutes)", "i_scan", "Start", nil, nil, "Save maps" },
     { "photo", "New pictures", "If a map is missing or looks wrong", "takes the map pictures again", "i_photo", "Reset", nil, nil, "Pictures" },
     { "status", "Status in chat", "What the addon sees right now", "what the addon sees right now", "i_status", "Show", nil, nil, "Status" },
 }
@@ -573,7 +575,7 @@ local function HomePage()
             or s.world and "On, showing the live zone map" or "On, asleep until you enter a dungeon")
     end)
 
-    local ROW = 88
+    local ROW = 66
     local function Row(kind, i, right, last)
         local r = CreateFrame(kind, nil, f)
         r:SetSize(HALF, ROW)
@@ -581,14 +583,14 @@ local function HomePage()
         if not last then Under(r) end
         return r
     end
-    for i = 1, 2 do
+    for i = 1, 3 do
         local c = ns.Commands[i + 1]
         local r = Row("Frame", i)
         Picture(r, c[5], 24):SetPoint("LEFT")
         Two(r, c[2], c[3], 38)
         Switch(r, c[7], function() Use(c) end):SetPoint("RIGHT")
     end
-    local r = Row("Frame", 3, false, true)
+    local r = Row("Frame", 4, false, true)
     for i, v in ipairs({ { "Live position", "ready", "Ready", "Not available" }, { "Dungeon maps", "plans", "Saved", "Not saved yet" } }) do
         local x = (i - 1) * HALF / 2
         Text(r, 13, v[1], GREY):SetPoint("BOTTOMLEFT", r, "LEFT", x, 1)
@@ -597,7 +599,7 @@ local function HomePage()
         State(t, v[2], v[3], v[4])
     end
     for i = 1, 3 do
-        local c = ns.Commands[i + 3]
+        local c = ns.Commands[i + 4]
         local b = Row("Button", i, true, i == 3)
         local icon = Picture(b, c[5], 24)
         icon:SetPoint("LEFT")
