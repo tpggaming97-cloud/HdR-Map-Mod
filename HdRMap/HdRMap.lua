@@ -219,7 +219,7 @@ local function Pin(i)
     local p = pins[i]
     if not p then
         -- An orange ring and the boss in it; a skull where the game gives no face.
-        p = { Disc(marks, 34, 0.965, 0.635, 0.306, "BORDER"), Disc(marks, 30, 0.07, 0.07, 0.08), Disc(marks, 30, 0, 0, 0), Text(marks, 12) }
+        p = { Disc(marks, 34, 0.965, 0.635, 0.306, "BORDER"), Disc(marks, 32, 0.07, 0.07, 0.08), Disc(marks, 32, 0, 0, 0), Text(marks, 12) }
         p[3]:SetDrawLayer("ARTWORK", 2)
         p.skull = marks:CreateTexture(nil, "ARTWORK")
         p.skull:SetDrawLayer("ARTWORK", 1)
@@ -302,7 +302,7 @@ local function DrawPage(iid, page)
             -- Two bosses close to each other get smaller circles.
             local size = 34
             for _, o in ipairs(p.bosses) do if o ~= b then size = math.max(20, math.min(size, math.sqrt((o[2] - b[2]) ^ 2 + (o[3] - b[3]) ^ 2))) end end
-            pin[1]:SetSize(size, size); pin[2]:SetSize(size - 4, size - 4); pin[3]:SetSize(size - 4, size - 4)
+            pin[1]:SetSize(size, size); pin[2]:SetSize(size - 2, size - 2); pin[3]:SetSize(size - 2, size - 2)
             local look = Look(iid, b[1])
             if look and SetPortraitTextureFromCreatureDisplayID and pcall(SetPortraitTextureFromCreatureDisplayID, pin[3], look) then
                 faced = GetTime()
@@ -314,13 +314,16 @@ local function DrawPage(iid, page)
         end
     end
     for i = 1, math.max(#doors, #p.doors) do
-        doors[i] = doors[i] or Text(marks, 14)
+        if not doors[i] then
+            doors[i] = marks:CreateTexture(nil, "ARTWORK")
+            doors[i]:SetSize(26, 26)
+            doors[i]:SetTexture("Interface\\AddOns\\HdRMap\\i_entrance")
+        end
         local d = p.doors[i]
         doors[i]:SetShown(d ~= nil)
         if d then
             doors[i]:ClearAllPoints()
             doors[i]:SetPoint("CENTER", marks, "TOPLEFT", d[1] * W, -d[2] * H)
-            doors[i]:SetText("|cff66f27aENTRANCE|r")
         end
     end
     local name = dungeon.name
@@ -919,63 +922,64 @@ end
 -- when it is your target. Kept, so every boss is asked for once.
 local LearnFaces
 do
-local LOOK = 2         -- how the circles look; the pictures with older ones are taken again
-local learner, asked, asking, askedAt = nil, {}, nil, 0
+local LOOK = 3         -- 2: pictures without the bosses on them; 3: every look asked with a model of its own
+local models = {}      -- [dungeon:boss] = the model that asks, and since when
 local function Learned(iid, n, look)
-    HdRMapModDB = HdRMapModDB or {}
     HdRMapModDB.faces = HdRMapModDB.faces or {}
     HdRMapModDB.faces[iid .. ":" .. n] = look
     Photos()["f" .. iid], copied["f" .. iid] = nil, nil
     for page in ipairs(ns.Dungeons[iid].pages) do planTries[iid .. ":" .. page] = nil end
     drawn = nil
 end
-local function Ask(way, what)
-    if not learner then
-        learner = CreateFrame("PlayerModel", nil, UIParent)
-        learner:SetSize(1, 1)
-        learner:SetPoint("TOPLEFT")
-        learner:SetAlpha(0)
-    end
-    learner:Show()
-    pcall(learner.ClearModel, learner)
-    pcall(learner[way], learner, what)
+-- A model keeps the look of the creature before until the next one has come, so every boss has his own.
+local function Ask(way, what, now)
+    local m = CreateFrame("PlayerModel", nil, UIParent)
+    m:SetSize(1, 1)
+    m:SetPoint("TOPLEFT")
+    m:SetAlpha(0)
+    pcall(m[way], m, what)
+    return { frame = m, from = now }
 end
-local function Answer()
-    local ok, look = pcall(learner.GetDisplayInfo, learner)
+local function Answer(m)
+    local ok, look = pcall(m.frame.GetDisplayInfo, m.frame)
     look = ok and Plain(look)
     return type(look) == "number" and look > 0 and look or nil
 end
--- True while it waits for the game; then the picture of the plan waits too.
+-- True while it waits for the game; then the picture of the faces waits too.
 function LearnFaces(now)
     HdRMapModDB = HdRMapModDB or {}
-    if ns.Faces and HdRMapModDB.look ~= LOOK then HdRMapModDB.look = LOOK; PlansAgain() end
-    if asking then
-        local look = now - askedAt > 0.2 and Answer()
-        if look then Learned(asking[1], asking[2], look) elseif now - askedAt < 2 then return true end
-        asking = nil
-        learner:Hide()
+    local db = HdRMapModDB
+    if ns.Faces and db.look ~= LOOK then
+        if (db.look or 0) < 2 then PlansAgain() end
+        db.look, db.faces = LOOK, nil
+        for key in pairs(Photos()) do if type(key) == "string" and key:find("^f%d") then Photos()[key], copied[key] = nil, nil end end
+        planTries, drawn = {}, nil
     end
     local iid = state.instance and state.map
     local d = iid and ns.Dungeons[iid]
     if not d or not SetPortraitTextureFromCreatureDisplayID or InCombatLockdown() then return false end
     local target = UnitExists("target") and Plain(UnitName("target"))
+    local waits = false
     for _, p in ipairs(d.pages) do
         for _, b in ipairs(p.bosses) do
-            local n, key = b[1], iid .. ":" .. b[1]
-            local who = not Look(iid, n) and ns.Faces and ns.Faces[iid] and ns.Faces[iid][n]
-            if who and not asked[key] then
-                asked[key], asking, askedAt = true, { iid, n }, now
-                Ask("SetCreature", -who)
-                return true
-            end
-            if target == b[4] and not Look(iid, n) and not asked["t" .. key] then
-                asked["t" .. key], asking, askedAt = true, { iid, n }, now
-                Ask("SetUnit", "target")
-                return true
+            local n = b[1]
+            if not Look(iid, n) then
+                local key, who = iid .. ":" .. n, ns.Faces and ns.Faces[iid] and ns.Faces[iid][n]
+                if who and not models[key] then models[key] = Ask("SetCreature", -who, now) end
+                if target == b[4] and not models["t" .. key] then models["t" .. key] = Ask("SetUnit", "target", now) end
+                for _, k in ipairs({ key, "t" .. key }) do
+                    local m = models[k]
+                    local look = m and now - m.from > 0.2 and Answer(m)
+                    if look then
+                        Learned(iid, n, look)
+                        m.frame:Hide()
+                        break
+                    elseif m and now - m.from < 4 then waits = true end
+                end
             end
         end
     end
-    return false
+    return waits
 end
 end
 

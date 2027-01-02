@@ -124,15 +124,16 @@ print("DungeonJournal and our own position do not meet: ok")
 do  -- the faces of the bosses: asked from the game once, then the plan is photographed with them
   local model, drawnLooks, was = nil, {}, CreateFrame
   CreateFrame = function(kind, ...) local f = was(kind, ...); if kind == "PlayerModel" then model = f
-    rawset(f, "SetCreature", function(_, id) f.id = id end); rawset(f, "ClearModel", function() f.id = nil end); rawset(f, "GetDisplayInfo", function() return f.id ~= 258924 and f.id and f.id % 1000 or 0 end) end return f end
+    rawset(f, "SetCreature", function(_, id) local from = T; f.look = function() return T - from > 1 and id or f.before or 0 end; f.id = id end); rawset(f, "ClearModel", function() f.id = nil end); rawset(f, "GetDisplayInfo", function() local id = f.look and f.look() or f.unit or 0; if id ~= 0 then f.before = id end return id ~= 258924 and id % 1000 or 0 end); rawset(f, "SetUnit", function() f.unit = 7777 end) end return f end
   SetPortraitTextureFromCreatureDisplayID = function(t, look) assert(t and look > 0); drawnLooks[look] = true end
   UnitName = function() return "Nobody" end
   HdRMapModDB.photos = { ["2970:1"] = true, ["r2970:1"] = true }; HdRMapModDB.look, HdRMapModDB.faces = nil, nil
   iid = 2970; live = nil; combat = false; open = false; run("faces", 160)
   local n = 0; for _ in pairs(HdRMapModDB.faces) do n = n + 1 end
+  local two = {}; for _, v in pairs(HdRMapModDB.faces) do assert(not two[v], "two bosses with one face"); two[v] = true end
   assert(n == 5 and HdRMapModDB.faces["2970:1"] == 905 and not HdRMapModDB.faces["2970:2"], "faces learned " .. n)
   assert(drawnLooks[905] and drawnLooks[42], "faces not drawn"); assert(HdRMapModDB.photos["2970:1"] and HdRMapModDB.photos.f2970, "no new pictures")
-  rawset(model, "SetUnit", function() model.id = 7777 end); UnitName = function() return "Var'Taka" end; run("faces", 160)
+  UnitName = function() return "Var'Taka" end; run("faces", 160)
   assert(HdRMapModDB.faces["2970:2"] == 777 and HdRMapModDB.photos.f2970, "not learned from the target")
   SlashCmdList.HDRMAPMOD("names"); assert(HdRMapModDB.noNames and HdRMapModDB.photos["2970:1"]); SlashCmdList.HDRMAPMOD("names"); assert(not HdRMapModDB.noNames); CreateFrame = was
   ns.Killed = { [1] = true, [3] = true }; run("killed", 3); ns.Killed = nil
