@@ -1760,13 +1760,13 @@ namespace MinimapMonitor2
             g.Restore(was);
         }
 
-        // Text alb cu margine neagra, cu mijlocul in x, y.
+        // Text alb cu margine neagra, cu mijlocul in x, y. Winding: literele fontului au parti suprapuse, altfel raman dungi in ele.
         static void Outlined(Graphics g, string t, float px, Color c, float x, float y)
         {
             using (Font f = Theme.Make(px, FontStyle.Regular))
-            using (GraphicsPath path = new GraphicsPath())
+            using (GraphicsPath path = new GraphicsPath(FillMode.Winding))
             using (StringFormat sf = new StringFormat())
-            using (Pen edge = new Pen(Color.FromArgb(230, 0, 0, 0), Math.Max(2.5f, px / 5)))
+            using (Pen edge = new Pen(Color.FromArgb(230, 0, 0, 0), Math.Max(1.5f, px / 9)))
             using (Brush ink = new SolidBrush(c))
             {
                 sf.Alignment = sf.LineAlignment = StringAlignment.Center;
