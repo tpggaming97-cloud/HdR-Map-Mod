@@ -95,6 +95,8 @@ HdRMapModDB.noTracker, HdRMapModDB.run = true, nil; iid = 2970; tick(); assert(n
 -- the parts of Scarlet Monastery each have an end, and the clock goes on in the next
 iid = 189; tick(); fire("PARTY_KILL"); tick(9); fire("ENCOUNTER_END", 9998, "Interrogator Vishas", 1, 5, 1, {}); tick(); assert(not win.done)
 fire("ENCOUNTER_END", 9998, "Bloodmage Thalnos", 1, 5, 1, {}); tick(); assert(win.done); tick(9); fire("ENCOUNTER_END", 9998, "Houndmaster Loksey", 1, 5, 1, {}); tick(); assert(not win.done)
+iid = 289; tick(); fire("PARTY_KILL"); fire("ENCOUNTER_END", 2805, "Kirtonos", 1, 5, 1, {}); fire("ENCOUNTER_END", 2810, "Ras Frostwhisperer", 1, 5, 1, {}); tick()
+is("Kirtonos the Herald", "dead"); is("Ras Frostwhisper", "dead"); assert(not win.done); fire("ENCOUNTER_END", 2801, "Darkmaster Gandling", 1, 5, 1, {}); tick(); assert(win.done)
 -- every dungeon can be drawn, in every shape and look
 for _, shape in ipairs({ "panel", "list", "bar" }) do for _, look in ipairs({ "hdr", "blizzard" }) do
   HdRMapModDB.trackerShape, HdRMapModDB.trackerLook = shape, look

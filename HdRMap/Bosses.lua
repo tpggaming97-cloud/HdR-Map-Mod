@@ -62,7 +62,3 @@ ns.Rares = {
 	[3039] = { { 262716, "Kroog" } },
 	[2959] = { mixed = true },
 }
--- Bosses of a dungeon that has none on its plans
-ns.Unplanned = {
-	[289] = { { 10506, "Kirtonos the Herald" }, { 10503, "Jandice Barov" }, { 11622, "Rattlegore" }, { 10433, "Marduk Blackpool" }, { 10432, "Vectus" }, { 10508, "Ras Frostwhisper" }, { 10505, "Instructor Malicia" }, { 11261, "Doctor Theolen Krastinov" }, { 10901, "Lorekeeper Polkelt" }, { 10507, "The Ravenian" }, { 10504, "Lord Alexei Barov" }, { 10502, "Lady Illucia Barov" }, { 1853, "Darkmaster Gandling" } },
-}

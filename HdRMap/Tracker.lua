@@ -14,7 +14,7 @@ local AWAY = 5400          -- seconds outside after which the same dungeon count
 -- nothing is written, all bosses have to be dead.
 local ENDS = {
     [33] = { 7 }, [34] = { 5 }, [36] = { 7 }, [43] = { 8 }, [47] = { 5 }, [48] = { 7 }, [70] = { 8 }, [90] = { 5 }, [109] = { 3 },
-    [129] = { 4 }, [189] = { 2, 4, 5, 8 }, [209] = { 8 }, [229] = { 9, 14 }, [230] = { 19 }, [309] = { 10 }, [329] = { 8, 14 },
+    [129] = { 4 }, [189] = { 2, 4, 5, 8 }, [209] = { 8 }, [229] = { 9, 14 }, [230] = { 19 }, [289] = { 13 }, [309] = { 10 }, [329] = { 8, 14 },
     [349] = { 8 }, [409] = { 10 }, [429] = { 5, 10, 17 }, [469] = { 8 }, [509] = { 6 }, [531] = { 9 }, [533] = { 15 },
 }
 
@@ -51,9 +51,6 @@ local function Enter(iid, how, sample)
         end
     end
     table.sort(bosses, function(a, b) return a.n < b.n end)
-    if #bosses == 0 then
-        for n, b in ipairs(ns.Unplanned[iid] or {}) do bosses[n] = { n = n, name = b[2], id = b[1] } end
-    end
     for i, r in ipairs(ns.Rares[iid] or {}) do rares[i] = { n = -i, name = r[2], id = r[1] } end
     for _, list in ipairs({ bosses, rares }) do
         for _, o in ipairs(list) do
