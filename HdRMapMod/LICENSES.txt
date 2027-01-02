@@ -1,4 +1,4 @@
-HdR Map Mod: third-party data
+HdR Map: third-party data
 
 Dungeons.lua is derived from the projects below. The dungeon pictures belong to Blizzard Entertainment; they are
 drawn by the game from its own files and none is included in this addon.

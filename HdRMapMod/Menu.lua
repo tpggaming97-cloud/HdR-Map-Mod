@@ -1,4 +1,4 @@
--- HdR Map Mod: the window (/hdrmap, the minimap button or a key), the quick menu and the welcome on the first login.
+-- HdR Map: the window (/hdrmap, the minimap button or a key), the quick menu and the welcome on the first login.
 -- Look: three colors only (graphite, warm white, orange), hairlines instead of boxes. Green and red mean on and off.
 
 local _, ns = ...
@@ -179,8 +179,8 @@ end
 -- Every command, once: Home, the quick menu and /hdrmap help are made from this.
 -- { command, name, what it does, short text for the chat, picture, word of the button, state(), command from the new state, short name }
 ns.Commands = {
-    { "on", "Map Mod", "Turns the whole addon on or off until you log in again", "turns the addon on or off", "i_on", nil,
-        function() return ns.Info().on end, function(v) return v and "on" or "off" end, "Map Mod" },
+    { "on", "HdR Map", "Turns the whole addon on or off until you log in again", "turns the addon on or off", "i_on", nil,
+        function() return ns.Info().on end, function(v) return v and "on" or "off" end, "HdR Map" },
     { "world", "Outside dungeons", "Live zone map in the open world too", "live zone map outside dungeons too", "i_world", nil,
         function() return ns.Info().world end, nil, "Outside" },
     { "small", "Small map", "DungeonJournal's, on this screen too", "DungeonJournal's small map on your screen", "i_small", nil,
@@ -821,7 +821,7 @@ local function GuidePage()
     local f = Page("guide")
     local ROW = 78
     for i, v in ipairs({
-        { "Open the program", "HdR Map Mod.exe, from the link below. Once after every PC start." },
+        { "Open the program", "HdR Map.exe, from the link below. Once after every PC start." },
         { "Set the display", "Windowed or Windowed (Fullscreen), in the game options." },
         { "Press AUTO IN DUNGEONS", "In the program. It waits by the clock and shows up by itself." },
         { "Add DungeonJournal", "It gives your exact position. Without it you see the room.", "journal", "Found", "Not found" },
@@ -876,7 +876,7 @@ local function Build()
     Rounded(f, "BACKGROUND", "r_fill")(BACK)
     if UISpecialFrames then table.insert(UISpecialFrames, "HdRMapModMenu") end
     Picture(f, "logo_b_s", 34, { 1, 1, 1 }):SetPoint("LEFT", f, "TOPLEFT", SIDE - 6, -TOP / 2)
-    local name = Text(f, 16, "HdR Map Mod", INK, MEDIUM)
+    local name = Text(f, 16, "HdR Map", INK, MEDIUM)
     name:SetPoint("LEFT", f, "TOPLEFT", SIDE + 38, -TOP / 2)
     local get = C_AddOns and C_AddOns.GetAddOnMetadata
     Text(f, 13, tostring(get and get("HdRMapMod", "Version") or ""), GREY):SetPoint("LEFT", name, "RIGHT", 10, -1)
@@ -994,7 +994,7 @@ local function MakeButton()
     b:SetScript("OnDragStop", function(self) self:SetScript("OnUpdate", nil) end)
     b:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_LEFT")
-        GameTooltip:AddLine("HdR Map Mod", ORANGE[1], ORANGE[2], ORANGE[3])
+        GameTooltip:AddLine("HdR Map", ORANGE[1], ORANGE[2], ORANGE[3])
         GameTooltip:AddLine("Left click: the window", 0.9, 0.9, 0.9)
         GameTooltip:AddLine("Right click: the quick menu", 0.9, 0.9, 0.9)
         GameTooltip:Show()
@@ -1016,7 +1016,7 @@ local function Welcome()
     if DB().welcome then return end
     if InCombatLockdown() then C_Timer.After(5, Welcome); return end
     DB().welcome = 1
-    print("|cfff2a154HdR Map Mod|r is installed. Type |cfff2a154/hdrmap|r or click its button on the minimap to see how to use it.")
+    print("|cfff2a154HdR Map|r is installed. Type |cfff2a154/hdrmap|r or click its button on the minimap to see how to use it.")
     Open("guide")
 end
 

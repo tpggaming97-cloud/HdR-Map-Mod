@@ -1,9 +1,9 @@
 @echo off
-rem HdR Map Mod - minimapul si harta pe monitorul 2: oglindeste live o zona din fereastra WoW.
+rem HdR Map - minimapul si harta pe monitorul 2: oglindeste live o zona din fereastra WoW.
 rem Minimapul: oglindire de ferestre din Windows (DWM). Harta: citeste de pe ecran linia de pixeli desenata de addonul HdRMapMod.
 rem Nu citeste memoria jocului, nu ii trimite taste sau clickuri si nu foloseste internetul.
 set "MM2_SELF=%~f0"
-start "HdR Map Mod" /min powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -Command "try { $t=[IO.File]::ReadAllText($env:MM2_SELF); $m='//CS'+'START'; Add-Type -IgnoreWarnings -TypeDefinition $t.Substring($t.IndexOf($m)) -ReferencedAssemblies System.Windows.Forms,System.Drawing; [MinimapMonitor2.Program]::Run() } catch { $e=(($Error | Select-Object -First 8 | ForEach-Object { $x=$_.Exception.Message; $x.Substring(0,[Math]::Min(300,$x.Length)) }) -join [string][char]10); Add-Type -AssemblyName System.Windows.Forms; [void][Windows.Forms.MessageBox]::Show($e,'HdR Map Mod - error') }"
+start "HdR Map" /min powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -Command "try { $t=[IO.File]::ReadAllText($env:MM2_SELF); $m='//CS'+'START'; Add-Type -IgnoreWarnings -TypeDefinition $t.Substring($t.IndexOf($m)) -ReferencedAssemblies System.Windows.Forms,System.Drawing; [MinimapMonitor2.Program]::Run() } catch { $e=(($Error | Select-Object -First 8 | ForEach-Object { $x=$_.Exception.Message; $x.Substring(0,[Math]::Min(300,$x.Length)) }) -join [string][char]10); Add-Type -AssemblyName System.Windows.Forms; [void][Windows.Forms.MessageBox]::Show($e,'HdR Map - error') }"
 exit /b
 
 //CSSTART
@@ -89,7 +89,7 @@ namespace MinimapMonitor2
         }
     }
 
-    // Logo-ul minimal HdR Map Mod si fontul Outfit din addon (doar literele de baza, redenumit).
+    // Logo-ul minimal HdR Map si fontul Outfit din addon (doar literele de baza, redenumit).
     // Outfit: Copyright 2021 The Outfit Project Authors, SIL Open Font License 1.1, https://openfontlicense.org
     public static class Art
     {
@@ -482,7 +482,7 @@ namespace MinimapMonitor2
         void DrawHome(Graphics g)
         {
             Theme.DrawLogo(g, new RectangleF(22, 14, 68, 68));
-            Put(g, "HdR Map Mod", 25, FontStyle.Regular, Theme.Text, 102, 18, 34);
+            Put(g, "HdR Map", 25, FontStyle.Regular, Theme.Text, 102, 18, 34);
             using (Brush b = new SolidBrush(note.Length == 0 ? Theme.Live : Theme.Orange)) g.FillEllipse(b, 106, 60, 8, 8);
             Put(g, note.Length == 0 ? "WoW is running" : note, 15, FontStyle.Regular, Theme.Muted, 118, 52, 24);
 
@@ -805,7 +805,7 @@ namespace MinimapMonitor2
         public MirrorForm(System.Threading.EventWaitHandle wakeUp)
         {
             wake = wakeUp;
-            Text = "HdR Map Mod";
+            Text = "HdR Map";
             FormBorderStyle = FormBorderStyle.None;
             StartPosition = FormStartPosition.Manual;
             AutoScaleMode = AutoScaleMode.None;
@@ -854,7 +854,7 @@ namespace MinimapMonitor2
                 // Clone pastreaza aceeasi imagine, deci handle-ul ramane pana la inchidere.
                 iconHandle = h;
             }
-            tray.Text = "HdR Map Mod";
+            tray.Text = "HdR Map";
             ContextMenuStrip m = new ContextMenuStrip();
             m.Items.Add("Open", null, delegate { OpenByHand(); });
             autoItem.Click += delegate { SetAuto(!auto); };
@@ -868,7 +868,7 @@ namespace MinimapMonitor2
 
         void TrayTip()
         {
-            tray.ShowBalloonTip(4000, "HdR Map Mod", "Waiting for a dungeon. Double-click this icon to open.", ToolTipIcon.None);
+            tray.ShowBalloonTip(4000, "HdR Map", "Waiting for a dungeon. Double-click this icon to open.", ToolTipIcon.None);
         }
 
         void OpenByHand()
@@ -912,7 +912,7 @@ namespace MinimapMonitor2
             if (!inDungeon) { HideAway(); return; }
             if (!AwayFromGame())
             {
-                tray.ShowBalloonTip(5000, "HdR Map Mod", "No second monitor found, so the map stays hidden. Double-click this icon to open it anyway.", ToolTipIcon.None);
+                tray.ShowBalloonTip(5000, "HdR Map", "No second monitor found, so the map stays hidden. Double-click this icon to open it anyway.", ToolTipIcon.None);
                 return;
             }
             ShowQuiet();
@@ -1761,7 +1761,7 @@ namespace MinimapMonitor2
             {
                 g.FillRectangle(back, 20, 20, 186, 46);
                 Theme.DrawLogo(g, new RectangleF(28, 25, 36, 36));
-                Theme.DrawText(g, "HdR Map Mod", 18, FontStyle.Regular, Theme.Text, new RectangleF(68, 20, 138, 46), StringAlignment.Near);
+                Theme.DrawText(g, "HdR Map", 18, FontStyle.Regular, Theme.Text, new RectangleF(68, 20, 138, 46), StringAlignment.Near);
                 SizeF z = g.MeasureString(t, f);
                 g.FillRectangle(back, 20, 66, z.Width + 28, z.Height + 20);
                 g.FillRectangle(bar, 20, 66, z.Width + 28, 2);

@@ -1,5 +1,5 @@
--- HdR Map Mod
--- 1. Draws a thin, almost black strip in the top-left corner of the game. The HdR Map Mod window reads it from the
+-- HdR Map
+-- 1. Draws a thin, almost black strip in the top-left corner of the game. The HdR Map window reads it from the
 --    screen. Nothing else leaves the game.
 -- 2. Inside a dungeon, M shows the dungeon's floor plan with its bosses (Dungeons.lua).
 -- Outdoors it sends the position the game gives to addons. In instances the game gives none: there it only knows the
@@ -31,7 +31,7 @@ local function SetVisible(region, visible)
     if region:IsShown() ~= visible then region:SetShown(visible) end
 end
 
-local function Say(text) print("|cfff2a154HdR Map Mod|r: " .. text) end
+local function Say(text) print("|cfff2a154HdR Map|r: " .. text) end
 
 -- Strip ---------------------------------------------------------------------------------------------------------------
 
@@ -696,7 +696,7 @@ bar:SetHeight(BAR)
 local barText = Text(bar, 13)
 barText:SetPoint("LEFT", 10, 0)
 barText:SetTextColor(0.65, 0.65, 0.68)
-barText:SetText("HdR Map Mod")
+barText:SetText("HdR Map")
 
 local closed = false   -- closed with x until the map is opened again
 local function Flip(by)
@@ -864,7 +864,7 @@ local function ScanStart()
         for page = 1, #ns.Dungeons[iid].pages do scan.list[#scan.list + 1] = { iid, page } end
     end
     CopyStop()
-    Say("saving " .. #scan.list .. " dungeon maps, about a minute and a half. Keep the HdR Map Mod program open (it switches to the map by itself) and do not cover the game. Type /hdrmap scan again to stop.")
+    Say("saving " .. #scan.list .. " dungeon maps, about a minute and a half. Keep the HdR Map program open (it switches to the map by itself) and do not cover the game. Type /hdrmap scan again to stop.")
 end
 
 local function ScanStep(now)
@@ -908,7 +908,7 @@ local function UpdateMap(now, dungeon)
         DrawPage(state.map, state.page)
         ShowHere(state.hasPos and state.x or nil, state.y)
         SetVisible(prevButton, #dungeon.pages > 1); SetVisible(nextButton, #dungeon.pages > 1)
-        local text = "HdR Map Mod" .. (#dungeon.pages > 1 and "  -  mouse wheel: other floor" or "")
+        local text = "HdR Map" .. (#dungeon.pages > 1 and "  -  mouse wheel: other floor" or "")
         if barText.now ~= text then barText.now = text; barText:SetText(text) end
     end
     SetVisible(cover, planned)
@@ -1134,7 +1134,7 @@ SlashCmdList.HDRMAPMOD = function(msg)
             Say("the live position is switched off in DungeonJournal's settings. Switch it on there.")
         end
         if not (HdRMapModDB and HdRMapModDB.plans) then
-            Say("for places where DungeonJournal has no position, type /hdrmap scan once in a city, with the HdR Map Mod window on MAP.")
+            Say("for places where DungeonJournal has no position, type /hdrmap scan once in a city, with the HdR Map window on MAP.")
         end
     end
     Say(("%s, map %s%s, %s, %d group members on this map."):format(

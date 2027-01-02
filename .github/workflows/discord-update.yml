@@ -84,7 +84,7 @@ jobs:
         env:
           WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
           VERSION: ${{ steps.check.outputs.version }}
-          ADDON: HdR Map Mod
+          ADDON: HdR Map
           URL: https://github.com/tpggaming97-cloud/HdR-Map-Mod/archive/refs/heads/main.zip
           CARD: 'HdRMapMod/fonts/Outfit-Medium.ttf #1D1206 #F2A154'
         run: |
