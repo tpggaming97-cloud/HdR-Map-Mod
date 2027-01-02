@@ -4,15 +4,17 @@
 2. which minimap pictures show those rooms and the land around them, and at what heights to draw them for each floor. Inside a
    building the minimap shows the rooms that are as high as the player, so one plan needs a few of these drawings.
 Only numbers of the game client are used (Forever 1.60.1.71619 and, for the table, 3.4.3.54261, downloaded from wago.tools).
-usage: python3 -I build_rooms.py <folder with Map.csv, WMOMinimapTexture.csv and UiMapAssignment.csv (3.4.3.54261)> <folder for downloads> <output.lua>"""
+usage: python3 -I build_rooms.py <folder with Map.csv, WMOMinimapTexture.csv and UiMapAssignment.csv (3.4.3.54261)> <folder for downloads> <output.lua>
+Rooms1602.lua, what the next version of the game changed: the same with its tables and its own folder for downloads, then: 1.60.2.71567 16002 429"""
 import ast, collections, csv, math, os, re, struct, subprocess, sys
 from concurrent.futures import ThreadPoolExecutor
 CSV, CACHE, OUT = sys.argv[1:4]
-BUILD, BEFORE = '1.60.1.71619', '3.4.3.54261'
+BUILD, BEFORE = sys.argv[4] if len(sys.argv) > 4 else '1.60.1.71619', '3.4.3.54261'
 TILE, ZERO = 1600 / 3, 51200 / 3          # size of a terrain tile; the corner of the world, in yards
 VIEW = 130                                # about how far the minimap shows indoors
 MARKERS = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'build_markers.py'), encoding='utf8').read()
 FLOORS = ast.literal_eval(re.search(r'^FLOORS = (\{.*?\]\s*\})', MARKERS, re.S | re.M)[1])
+if len(sys.argv) > 6: FLOORS = {int(i): FLOORS[int(i)] for i in sys.argv[6:]}
 
 def get(f, head=False, build=BUILD):
     p = f'{CACHE}/{f}' + ('.head' if head else '') + ('' if build == BUILD else '.' + build)
@@ -206,4 +208,5 @@ for iid, (buildings, land) in result.items():
         print(iid, maps[iid]['MapName_lang'], page, 'size %d x %d' % (b[1] - b[3], b[0] - b[2]), 'heights', z, 'fit %.2f' % fit)
     out.append(f'\t[{iid}] = {{ ' + ', '.join(line) + ' },')
 out += ['}', 'for iid, list in pairs(slices) do', '\tfor page, s in ipairs(list) do ns.Dungeons[iid].pages[page].slices = s end', 'end', '']
+if len(sys.argv) > 5: out.insert(out.index('local _, ns = ...') + 1, f'if (GetBuildInfo and select(4, GetBuildInfo()) or 0) < {int(sys.argv[5])} then return end')
 open(OUT, 'w', encoding='utf8').write('\n'.join(out))

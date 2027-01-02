@@ -151,7 +151,9 @@ Când jocul nu arată destule repere, punctul nu dispare: merge mai departe dup�
 
 În dungeonurile vechi, harta jocului e desenată de mână și nu seamănă cu minimapul. De aceea addonul compune o a doua planșă, din imaginile de minimap ale jocului, iar programul caută pe ea. Dacă minimapul nu se potrivește cu etajul știut, programul îl caută și pe celelalte etaje și schimbă singur harta. Punctul tot poate lipsi sau poate fi doar estimat când minimapul e acoperit, întunecat sau arată o cameră foarte mică.
 
-Fără minimap, în The Drowned City, Alcaz Prison și Dreambound Pinnacle (Hyjal Summit) sunt puține repere în jur, așa că acolo punctul e estimat mai des. Îl ajuți dacă rotești camera spre restul lumii și nu te uiți abrupt în jos. În Hyjal Summit, prima dată când intri, punctul poate apărea abia după câteva secunde.
+De la versiunea 1.60.2 (acum pe PTR), jocul nu mai lasă addonurile să folosească săgeata de urmărire. Acolo punctul vine doar din minimap, deci minimapul trebuie să fie vizibil. Dacă nu se potrivește o clipă, punctul rămâne șters la ultimul loc.
+
+Pe versiunile mai vechi, fără minimap, în The Drowned City, Alcaz Prison și Dreambound Pinnacle (Hyjal Summit) sunt puține repere în jur, așa că acolo punctul e estimat mai des. Îl ajuți dacă rotești camera spre restul lumii și nu te uiți abrupt în jos. În Hyjal Summit, prima dată când intri, punctul poate apărea abia după câteva secunde.
 
 Dacă punctul e mereu deplasat pe un etaj, îl poți corecta: deschizi `M`, ții `Alt` și dai click pe plan exact unde stai. Mergi departe și mai faci o dată.
 
