@@ -194,7 +194,7 @@ ns.Commands = {
     { "scan", "Save all maps", "In a city, about four minutes", "saves all dungeon maps (in a city, four minutes)", "i_scan", "Start", nil, nil, "Save maps" },
     { "photo", "New pictures", "If a map is missing or looks wrong", "takes the map pictures again", "i_photo", "Reset", nil, nil, "Pictures" },
     { "status", "Status in chat", "What the addon sees right now", "what the addon sees right now", "i_status", "Show", nil, nil, "Status" },
-    { "tracker", "Tracker", "Time, XP, loot and bosses in dungeons", "shows or hides the tracker in dungeons", "i_tracker", nil,
+    { "tracker", "Tracker", "Time, XP, loot and bosses in dungeons", "opens or closes the tracker (outside a dungeon: your last run)", "i_tracker", nil,
         function() return ns.TrackerOn() end, nil, "Tracker" },
 }
 local FULL = { "menu", "This window", "Home, quick menu, keys and guide", "", "i_menu", "Open", nil, nil, "Window" }
@@ -208,16 +208,18 @@ function ns.PrintCommands()
 end
 local function Use(c) Run(c[8] and c[8](not c[7]()) or c[1]) end
 
--- The keys: one for this window, one for the quick menu -----------------------------------------------------------------
+-- The keys: for this window, the quick menu and the tracker --------------------------------------------------------------
 
 local menu, Toggle, QuickToggle, QuickKey
-local KEYS = { key = "HdRMapMenuButton", quickKey = "HdRMapQuickButton" }
+local KEYS = { key = "HdRMapMenuButton", quickKey = "HdRMapQuickButton", trackerKey = "HdRMapTrackerButton" }
 local owner = {}
 for name, frame in pairs(KEYS) do
     local b = CreateFrame("Button", frame, UIParent)
     b:RegisterForClicks("AnyDown", "AnyUp")
     b:SetScript("OnClick", function(_, _, down)
-        if name == "key" then if not down then Toggle() end elseif down == nil then QuickToggle() else QuickKey(down) end
+        if name == "key" then if not down then Toggle() end
+        elseif name == "trackerKey" then if not down then ns.TrackerToggle() end
+        elseif down == nil then QuickToggle() else QuickKey(down) end
     end)
     owner[name] = b
 end
@@ -744,7 +746,8 @@ local function TrackerPage()
         return r
     end
     local function Set(key, v) DB()[key] = v ns.TrackerChanged() end
-    Switch(Row(1, "Tracker", "In dungeons: time, XP, loot, bosses and rare monsters"), ns.TrackerOn, function() Run("tracker") end):SetPoint("RIGHT")
+    Switch(Row(1, "Open automatically", "When you enter a dungeon. Your own key for it: see Keys"), ns.TrackerAuto,
+        function(on) Set("noTracker", not on or nil) end):SetPoint("RIGHT")
     Choice(Row(2, "Shape", "Each one remembers where you put it"), { { "panel", "Panel" }, { "list", "List" }, { "bar", "Bar" } }, ns.TrackerShape,
         function(v) Set("trackerShape", v ~= "panel" and v or nil) end):SetPoint("RIGHT")
     Choice(Row(3, "Look", "Like this window, or like the game's own"), { { "hdr", "HdR Map" }, { "blizzard", "Blizzard" } }, ns.TrackerLook,
@@ -764,7 +767,7 @@ local function TrackerPage()
         function(on) Set("trackerNoStats", not on or nil) end):SetPoint("RIGHT")
     Text(f, 13, "The tracker is on the screen while this page is open. Drag it where you like.", GREY):SetPoint("BOTTOMLEFT", SIDE - 1, 22)
     Link(f, "Reset", GREY, function()
-        for _, k in ipairs({ "trackerShape", "trackerLook", "trackerScale", "trackerBack", "trackerNoRare", "trackerNoStats", "trackerAt" }) do DB()[k] = nil end
+        for _, k in ipairs({ "trackerShape", "trackerLook", "trackerScale", "trackerBack", "trackerNoRare", "trackerNoStats", "trackerAt", "noTracker" }) do DB()[k] = nil end
         ns.TrackerChanged()
         Refresh()
     end, 13):SetPoint("BOTTOMRIGHT", -SIDE + 7, 16)
@@ -777,7 +780,7 @@ local function KeysPage()
     local HELP = "Click a key, then press the new one. Ctrl, Alt and Shift work too. Esc cancels."
     local note = Text(f, 13, HELP, GREY)
     note:SetPoint("BOTTOMLEFT", SIDE - 1, 22)
-    local ROW = 124
+    local ROW = 102
     local function Row(i, last)
         local r = CreateFrame("Frame", nil, f)
         r:SetSize(IN, ROW)
@@ -836,8 +839,8 @@ local function KeysPage()
                 if k == "UNKNOWN" or k:match("SHIFT$") or k:match("CTRL$") or k:match("ALT$") or k:match("META$") then return end
                 if k ~= "ESCAPE" then
                     k = (IsAltKeyDown() and "ALT-" or "") .. (IsControlKeyDown() and "CTRL-" or "") .. (IsShiftKeyDown() and "SHIFT-" or "") .. k
-                    local used, other = UsedBy(k), name == "key" and "quickKey" or "key"
-                    if DB()[other] == k then DB()[other] = nil end
+                    local used = UsedBy(k)
+                    for other in pairs(KEYS) do if DB()[other] == k then DB()[other] = nil end end
                     DB()[name] = k
                     Bind()
                     if used then note:SetText("This key was \"" .. used .. "\". It opens this now; Clear gives it back.") end
@@ -859,8 +862,8 @@ local function KeysPage()
     local about = Key(1, "quickKey", "Quick menu", "")
     OnRefresh(function() about:SetText(HoldMode() and "Hold it, move to a command, let go." or "Opens and closes it; one click uses a command.") end)
     Key(2, "key", "This window", "Opens and closes it.")
-    local r = Row(3, true)
-    r:SetHeight(92)
+    Key(3, "trackerKey", "Tracker", "Opens and closes it. Outside a dungeon it shows your last run.")
+    local r = Row(4, true)
     Two(r, "Button on the minimap", "Left click opens this window, right click opens the quick menu.", 0, 18)
     Switch(r, function() return not DB().noButton end, function(v) DB().noButton = not v or nil ns.MinimapButton() end):SetPoint("RIGHT")
 end

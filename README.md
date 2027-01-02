@@ -93,7 +93,7 @@ Poți alege comenzile din el, mărimea, distanța, câte stau pe un rând, orien
 | `/hdrmap world` | Pornește sau oprește harta live și în open world |
 | `/hdrmap small` | Arată sau ascunde o hartă mică a dungeonului, în joc. O muți trăgând de ea |
 | `/hdrmap names` | Arată sau ascunde numele bossilor pe harta din joc (`M`). Pe al doilea monitor apeși `N`. |
-| `/hdrmap tracker` | Arată sau ascunde trackerul din dungeon: timp, XP din monștri, valoarea loot-ului la vendor, bossii omorâți și monștrii rari |
+| `/hdrmap tracker` | Deschide sau închide trackerul din dungeon: timp, XP din monștri, valoarea loot-ului la vendor, bossii omorâți și monștrii rari. Îi poți da o tastă din meniu, la **Keys** |
 | `/hdrmap scan` | Salvează dintr-o dată toate planurile. Cam patru minute, într-un oraș, cu programul deschis pe **Map**. Nu e obligatoriu, dar merită făcut o dată: după el, programul știe toate etajele |
 | `/hdrmap photo` | Reface pozele hărților de dungeon |
 | `/hdrmap off` / `/hdrmap on` | Oprește sau pornește addonul |

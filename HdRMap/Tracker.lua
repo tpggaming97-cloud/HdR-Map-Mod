@@ -1,4 +1,4 @@
--- HdR Map: the tracker, a small window in the game while you are in a dungeon: how long you are in, the XP from monsters, what the
+-- HdR Map: the tracker, a small window in the game while you are in a dungeon: how long the run takes, the XP from monsters, what the
 -- loot is worth at a vendor, and the faces of the bosses and the rare ones, with an X on the dead. The dead bosses go to the
 -- window on the second monitor too, through ns.Killed.
 -- What the game keeps secret from addons (names of monsters, on some clients) is treated as missing. A rare one is then known
@@ -9,7 +9,14 @@ local U = ns.UI
 local INK, GREY, LINE, BACK, ORANGE, LIVE, MISS = U.INK, U.GREY, U.LINE, U.BACK, U.ORANGE, U.LIVE, U.MISS
 local DIR = "Interface\\AddOns\\HdRMap\\"
 local PAD = 16
-local AWAY = 1800          -- seconds outside after which the same dungeon counts as a new run
+local AWAY = 5400          -- seconds outside after which the same dungeon counts as a new run
+-- The last boss of a dungeon, or of each of its parts (by the numbers on our plans): with it dead the clock stops. Where
+-- nothing is written, all bosses have to be dead.
+local ENDS = {
+    [33] = { 7 }, [34] = { 5 }, [36] = { 7 }, [43] = { 8 }, [47] = { 5 }, [48] = { 7 }, [70] = { 8 }, [90] = { 5 }, [109] = { 3 },
+    [129] = { 4 }, [189] = { 2, 4, 5, 8 }, [209] = { 8 }, [229] = { 9, 14 }, [230] = { 19 }, [309] = { 10 }, [329] = { 8, 14 },
+    [349] = { 8 }, [409] = { 10 }, [429] = { 5, 10, 17 }, [469] = { 8 }, [509] = { 6 }, [531] = { 9 }, [533] = { 15 },
+}
 
 local function DB()
     HdRMapModDB = HdRMapModDB or {}
@@ -20,17 +27,19 @@ local function Words(v) v = Plain(v) return type(v) == "string" and v or nil end
 
 -- The run --------------------------------------------------------------------------------------------------------------
 
--- HdRMapModDB.run = { map, start, seen, xp, loot, dead = { [boss] = seconds }, rare = { [place in the list or 0] = "up" or seconds } }
+-- HdRMapModDB.run = { map, start (the first kill; nil before), seen, xp, loot, open, over (done, and you went out), dead = { [boss] = seconds }, rare = { [place in the list or 0] = "up" or seconds } }
 -- Kept in the saved settings, so a /reload, a death or a lost connection changes nothing.
 local run, bosses, rares, byName, byId   -- of the dungeon you are in; nil outside
+local view                               -- what stands there is not being played: "sample" or "last", your last run, outside
 local dirty                              -- the window has to be drawn again
+local purse, shop                        -- your money, and whether a vendor is open
 
 local function NewRun(iid)
-    DB().run = { map = iid, start = time(), seen = time(), xp = 0, loot = 0, dead = {}, rare = {} }
+    DB().run = { map = iid, seen = time(), xp = 0, loot = 0, dead = {}, rare = {} }
     return DB().run
 end
 
-local function Enter(iid, sample)
+local function Enter(iid, how, sample)
     bosses, rares, byName, byId = {}, {}, {}, {}
     local seen = {}
     for _, p in ipairs(ns.Dungeons[iid].pages) do
@@ -53,23 +62,52 @@ local function Enter(iid, sample)
             if o.id then byId[id] = o.n elseif id and id < 0 then byId[-id] = o.n end
         end
     end
-    dirty = true
-    if sample then run = sample return end
-    run = DB().run
+    dirty, view = true, how
+    run = sample or DB().run
+    if view then return end
+    purse, shop = Plain(GetMoney()), false
     if not run or run.map ~= iid or time() - run.seen > AWAY then run = NewRun(iid) end
     ns.Killed = run.dead
 end
 
+-- Seconds the run took, once it is done: until the last boss that died.
+local function Done()
+    local last, when, all = nil, -1, true
+    for _, b in ipairs(bosses) do
+        local at = run.dead[b.n]
+        if not at then all = false elseif at >= when then last, when = b.n, at end
+    end
+    if not run.start or not last then return nil end
+    if all then return when end
+    local ends, finish = ENDS[run.map], nil
+    if not ends then return nil end
+    for i = #ends, 1, -1 do if not finish or ends[i] >= last then finish = ends[i] end end
+    return run.dead[finish] and when or nil
+end
+
 local function Leave()
+    if not view and Done() and not Plain(UnitIsGhost("player")) then run.over = true end
+    view = nil
     run, bosses, rares, byName, byId, ns.Killed = nil, nil, nil, nil, nil, nil
     dirty = true
+end
+
+-- Something died: the clock runs from the first one. After a run that was done and left, it belongs to a new run.
+local function Begin()
+    if run.over then
+        local old = run
+        run = NewRun(old.map)
+        run.place, run.open, ns.Killed, dirty = old.place, old.open, run.dead, true
+    end
+    run.start = run.start or time()
 end
 
 -- n: a boss by its number on the plan, a rare one below zero, 0 for a rare one nobody knows by name
 local function Kill(n)
     local list, k = n > 0 and run.dead or run.rare, math.abs(n)
     if type(list[k]) == "number" then return end
-    list[k] = time() - run.start
+    if n < 0 and run.rare[0] == "up" then run.rare[0] = nil end  -- now we know who that was
+    list[k] = run.start and time() - run.start or 0
     dirty = true
 end
 local function Spawned(n)
@@ -85,6 +123,7 @@ end
 
 -- A fight was won: by its number, and by the names of those who were in it.
 local function Won(fight, name, units)
+    Begin()
     fight = Plain(fight)
     for _, n in ipairs(fight and ns.Fights[fight] or {}) do
         if n < 0 and not rares[-n] then n = nil end
@@ -134,14 +173,13 @@ local function Pattern(text, keep)
         for _ = 1, keep do at = select(2, text:find("%%[sd]", at + 1)) or #text end
         text = text:sub(1, at)
     end
-    text = text:gsub("([%(%)%.%+%-%*%?%[%]%^%$])", "%%%1"):gsub("%%s", "(.-)"):gsub("%%d", "(%%d+)")
+    text = text:gsub("([%(%)%.%+%-%*%?%[%]%^%$])", "%%%1"):gsub("%%s", "(.-)"):gsub("%%d", "(%%d[%%d.,]*)")
     return "^" .. text .. (keep and "" or "$")
 end
+local function Number(v) return v and tonumber((v:gsub("%D", ""))) end  -- "1,250" too
 local XP = Pattern(COMBATLOG_XPGAIN_FIRSTPERSON or "%s dies, you gain %d experience.", 2)
 local MANY = Pattern(LOOT_ITEM_SELF_MULTIPLE or "You receive loot: %sx%d.")
 local ONE = Pattern(LOOT_ITEM_SELF or "You receive loot: %s.")
-local COINS = { { GOLD_AMOUNT or "%d Gold", 10000 }, { SILVER_AMOUNT or "%d Silver", 100 }, { COPPER_AMOUNT or "%d Copper", 1 } }
-for _, c in ipairs(COINS) do c[1] = Pattern(c[1]):sub(2, -2) end
 
 local waiting = {}         -- things whose price the game has not loaded yet
 local function Price(item, count)
@@ -157,20 +195,23 @@ local function Loot(text)
     local item, count = text:match(MANY)
     if not item then item = text:match(ONE) end
     item = item and item:match("item:[%-%d:]+")
-    if item and not Price(item, tonumber(count) or 1) then waiting[#waiting + 1] = { item, tonumber(count) or 1, GetTime() } end
+    if item and not Price(item, Number(count) or 1) then waiting[#waiting + 1] = { item, Number(count) or 1, GetTime() } end
 end
 
-local function Money(text)
-    if not text then return end
-    for _, c in ipairs(COINS) do run.loot = run.loot + (tonumber(text:match(c[1])) or 0) * c[2] end
-    dirty = true
+-- Every coin that comes in, except from a vendor; what a quest pays is taken out again (its event can come before or after).
+local function Money()
+    local had = purse
+    purse = Plain(GetMoney())
+    if shop or not had or not purse or purse <= had then return end
+    run.loot, dirty = run.loot + purse - had, true
 end
 
 local function Monster(text)
     if not text then return end
     local name, xp = text:match(XP)
     if not xp then return end                                    -- a quest or a new place, not a monster
-    run.xp = run.xp + tonumber(xp)
+    Begin()
+    run.xp = run.xp + Number(xp)
     dirty = true
     KillName(name)
 end
@@ -190,6 +231,7 @@ end
 -- With the game's own coins
 local function Coins(v)
     local out = {}
+    v = math.max(0, v)
     for _, c in ipairs({ { 10000, "Gold" }, { 100, "Silver" }, { 1, "Copper" } }) do
         local k = math.floor(v / c[1])
         v = v % c[1]
@@ -198,40 +240,38 @@ local function Coins(v)
     return table.concat(out, " ")
 end
 
--- Faces of creatures we know by number only, asked from the game with a model nobody sees and kept (like LearnFaces in HdRMap.lua).
-local learner, asking, askedAt, asked = nil, nil, 0, {}
+-- Faces of creatures we know by number only, asked from the game with models nobody sees and kept. Each has a model of its own,
+-- because a model keeps its old look until the new one has come; the first time the game often has to ask the server, so again.
+local models = {}
+local hungry               -- a boss still has no face
 local function FaceOf(o)
     local known = ns.Look and not o.id and ns.Look(run.map, o.n)
     if known then return known end
-    DB().npcFaces = DB().npcFaces or {}
-    return o.id and DB().npcFaces[o.id] or nil
+    if not o.id then hungry = true end                           -- the game may still be looking for it
+    DB().npcLooks = DB().npcLooks or {}
+    return o.id and DB().npcLooks[o.id] or nil
 end
 local function Learn(now)
-    if asking then
-        local ok, look = pcall(learner.GetDisplayInfo, learner)
-        look = ok and Plain(look)
-        if type(look) == "number" and look > 0 and now - askedAt > 0.2 then
-            DB().npcFaces[asking] = look
-            dirty = true
-        elseif now - askedAt < 2 then return end
-        asking = nil
-        learner:Hide()
-    end
-    if InCombatLockdown() then return end
     for _, list in ipairs({ bosses, rares }) do
         for _, o in ipairs(list) do
-            if o.id and not asked[o.id] and not FaceOf(o) then
-                if not learner then
-                    learner = CreateFrame("PlayerModel", nil, UIParent)
-                    learner:SetSize(1, 1)
-                    learner:SetPoint("TOPLEFT")
-                    learner:SetAlpha(0)
+            local m = o.id and models[o.id]
+            if o.id and not FaceOf(o) then
+                if not m then
+                    m = { frame = CreateFrame("PlayerModel", nil, UIParent), tries = 0, at = 0 }
+                    m.frame:SetSize(1, 1)
+                    m.frame:SetPoint("TOPLEFT")
+                    m.frame:SetAlpha(0)
+                    models[o.id] = m
                 end
-                asked[o.id], asking, askedAt = true, o.id, now
-                learner:Show()
-                pcall(learner.ClearModel, learner)
-                pcall(learner.SetCreature, learner, o.id)
-                return
+                local ok, seen = pcall(m.frame.GetDisplayInfo, m.frame)
+                seen = ok and Plain(seen)
+                if m.tries > 0 and type(seen) == "number" and seen > 0 then
+                    DB().npcLooks[o.id], dirty = seen, true
+                    m.frame:Hide()
+                elseif m.tries < 10 and now >= m.at then
+                    m.tries, m.at = m.tries + 1, now + 1 + m.tries * 2
+                    pcall(m.frame.SetCreature, m.frame, o.id)
+                end
             end
         end
     end
@@ -254,7 +294,6 @@ local function Tip(b)
     GameTooltip:SetText(o.name, 1, 1, 1)
     GameTooltip:AddLine(s == "dead" and "Killed at " .. Clock(at) or s == "up" and "Spawned: seen in this run" or s == "alive" and "Alive"
         or "Not seen yet. Shows up when it is near you, with enemy nameplates on.", GREY[1], GREY[2], GREY[3], true)
-    GameTooltip:AddLine("Right-click: " .. (s == "dead" and "not dead" or "dead"), ORANGE[1], ORANGE[2], ORANGE[3])
     GameTooltip:Show()
 end
 
@@ -314,16 +353,6 @@ local function Face(i)
     b.name, b.note = U.Text(b, 14), U.Text(b, 12)                -- only in the list
     b.name:SetPoint("LEFT", b, "RIGHT", 10, 0)
     b.name:SetWordWrap(false)
-    b:RegisterForClicks("RightButtonUp")
-    b:SetScript("OnClick", function()
-        if not run or not b.o then return end
-        local n = b.o.n
-        if Status(b.o) ~= "dead" then Kill(n)
-        elseif n > 0 then run.dead[n] = nil
-        else run.rare[-n] = nil end
-        dirty = true
-        Tip(b)
-    end)
     b:SetScript("OnEnter", Tip)
     b:SetScript("OnLeave", function() GameTooltip:Hide() end)
     win.Drag(b)
@@ -426,7 +455,7 @@ local function Top(w, high, size)
     Letters(win.clock, size, look.value, U.LIGHT)
     Letters(win.count, 18, look.count, U.LIGHT)
     At(win.place, "TOPLEFT", PAD, -13)
-    win.place:SetWidth(w - PAD * 2 - 66)                         -- the buttons come there
+    win.place:SetWidth(w - PAD * 2 - 58)                         -- the buttons come there
     At(win.clock, "TOPLEFT", PAD - 1, -28)
     At(win.count, "TOPRIGHT", -PAD, -high + 27)
     Hair(1, 1, high, w - 2, 1)
@@ -527,7 +556,7 @@ function DRAW.bar(rare)
 end
 
 local function Draw()
-    dirty = false
+    dirty, hungry = false, false
     look = LOOKS[Skin()]
     local f, clear = win, DB().trackerBack or 0.95
     f.fill(BACK, look.road and clear or 0)
@@ -555,6 +584,8 @@ local function Draw()
     f.loot:SetText(Coins(run.loot))
     local down = 0
     for _, b in ipairs(bosses) do if run.dead[b.n] then down = down + 1 end end
+    f.done = Done()
+    if f.done then f.clock:SetTextColor(LIVE[1], LIVE[2], LIVE[3]) end
     f.count:SetText(down .. "|cff8a8d95 / " .. #bosses .. "|r")
     local rare = {}
     if not DB().trackerNoRare then
@@ -645,7 +676,7 @@ local function Build()
         end)
     end
     f.Drag(f)
-    -- the buttons and the corner only show while the mouse is on the tracker
+    -- "start again" is always there; the other buttons and the corner only while the mouse is on the tracker
     local function Button(icon, x, tip, click)
         local b = CreateFrame("Button", nil, body)
         b:SetSize(20, 20)
@@ -654,24 +685,38 @@ local function Build()
         local t = U.Picture(b, icon, 12, GREY)
         t:SetPoint("CENTER")
         function b.Paint() local c = b.over and WHITE or look.icon t:SetVertexColor(c[1], c[2], c[3]) end
-        b:SetScript("OnEnter", function()
-            b.over = true
-            b.Paint()
+        function b.Tip(words)
             GameTooltip:SetOwner(b, "ANCHOR_RIGHT")
-            GameTooltip:SetText(tip, 1, 1, 1)
+            GameTooltip:SetText(words, 1, 1, 1)
             GameTooltip:Show()
-        end)
-        b:SetScript("OnLeave", function() b.over = false b.Paint() GameTooltip:Hide() end)
+        end
+        b:SetScript("OnEnter", function() b.over = true b.Paint() b.Tip(tip) end)
+        b:SetScript("OnLeave", function() b.over, b.sure = false, false b.Paint() GameTooltip:Hide() end)
         b:SetScript("OnClick", click)
         f.buttons[#f.buttons + 1] = b
+        return b, t
     end
-    Button("i_reset", -46, "Start again from zero", function()
-        if not run or run.sample then return end
-        run = NewRun(run.map)
+    local again, arrow = Button("i_reset", -8, "Reset: start a new run from zero", function(b)
+        if not run or view then return end
+        if not b.sure then                                       -- a stray click must not cost you the run
+            b.sure = true
+            b.Paint()
+            b.Tip("Click again to reset time, XP, loot and bosses")
+            return
+        end
+        b.sure = false
+        b.Paint()
+        GameTooltip:Hide()
+        local old = run
+        run = NewRun(old.map)
+        run.place, run.open = old.place, old.open
         ns.Killed, stranger, dirty = run.dead, nil, true
     end)
-    Button("i_menu", -27, "How it looks", function() ns.OpenMenu("tracker") end)
-    Button("i_close", -8, "Hide. /hdrmap tracker brings it back", function() SlashCmdList.HDRMAPMOD("tracker") end)
+    f.again = again
+    local plain = again.Paint
+    function again.Paint() if again.sure then arrow:SetVertexColor(ORANGE[1], ORANGE[2], ORANGE[3]) else plain() end end
+    Button("i_close", -27, "Close. Your key or /hdrmap tracker opens it", function() ns.TrackerToggle() end)
+    Button("i_menu", -46, "How it looks", function() ns.OpenMenu("tracker") end)
     -- the corner: pull it to make the window bigger or smaller
     local grip = CreateFrame("Button", nil, body)
     f.buttons[#f.buttons + 1] = grip
@@ -700,14 +745,21 @@ local function Build()
         local over = f:IsMouseOver() and true or false
         if over == f.over then return end
         f.over = over
-        for _, b in ipairs(f.buttons) do b:SetAlpha(over and 1 or 0) end
+        for _, b in ipairs(f.buttons) do b:SetAlpha((over or b == f.again) and 1 or 0) end
     end
     f.Hover()
 end
 
 -- On and off -----------------------------------------------------------------------------------------------------------
 
-function ns.TrackerOn() return not DB().noTracker end
+-- Open or closed is remembered with the run; a new run opens by itself, unless that is switched off (noTracker).
+local peeking = false      -- outside a dungeon: your last run is open
+function ns.TrackerAuto() return not DB().noTracker end
+function ns.TrackerOn()
+    if not run or view then return peeking end
+    if run.open ~= nil then return run.open end
+    return ns.TrackerAuto()
+end
 -- For its page in the window: after a setting changed, and while that page is open, when a made-up run stands on the screen.
 ns.TrackerShape, ns.TrackerLook = Shape, Skin
 function ns.TrackerChanged() dirty = true end
@@ -719,9 +771,12 @@ local function Sample()
     return sample
 end
 function ns.TrackerToggle()
-    DB().noTracker = not DB().noTracker or nil
-    dirty = true
-    print("|cfff2a154HdR Map|r: the tracker is " .. (ns.TrackerOn() and "on. It shows in dungeons." or "hidden. /hdrmap tracker brings it back."))
+    local last = DB().run
+    if not ns.Info().on then print("|cfff2a154HdR Map|r: is off. /hdrmap on turns it on.")
+    elseif run and not view then run.open = not ns.TrackerOn()
+    elseif peeking then peeking = false
+    elseif last and ns.Dungeons[last.map] then peeking = true
+    else print("|cfff2a154HdR Map|r: the tracker has no run to show yet. It starts when you enter a dungeon.") end
 end
 local Commands = SlashCmdList.HDRMAPMOD
 SlashCmdList.HDRMAPMOD = function(msg)
@@ -733,19 +788,23 @@ local EVENTS = {
     BOSS_KILL = function(id, name) Won(id, name) end,
     CHAT_MSG_COMBAT_XP_GAIN = function(text) Monster(Words(text)) end,
     CHAT_MSG_LOOT = function(text) Loot(Words(text)) end,
-    CHAT_MSG_MONEY = function(text) Money(Words(text)) end,
+    PLAYER_MONEY = Money,
+    MERCHANT_SHOW = function() shop = true end,
+    MERCHANT_CLOSED = function() shop = false end,
+    QUEST_TURNED_IN = function(_, _, paid) run.loot, dirty = run.loot - (tonumber(Plain(paid)) or 0), true end,
+    PARTY_KILL = function() if InCombatLockdown() then Begin() end end,  -- out of a fight it was a rat
 }
 local RESET = Pattern(INSTANCE_RESET_SUCCESS or "%s has been reset.")
 local host = CreateFrame("Frame", "HdRMapTrackerHost")
-for e in pairs(EVENTS) do host:RegisterEvent(e) end
+for e in pairs(EVENTS) do pcall(host.RegisterEvent, host, e) end
 host:RegisterEvent("CHAT_MSG_SYSTEM")
 host:SetScript("OnEvent", function(_, event, ...)
     if event == "CHAT_MSG_SYSTEM" then
         local text, old = Words((...)), DB().run
-        local name = text and old and not run and text:match(RESET)
+        local name = text and old and (not run or view) and text:match(RESET)
         -- the name the game gave the dungeon when you were in it, in your language
-        if name and name == old.place then DB().run = nil end
-    elseif run and not run.sample then EVENTS[event](...) end
+        if name and name == old.place then DB().run, peeking = nil, false end
+    elseif run and not view then EVENTS[event](...) end
 end)
 
 local function Here()
@@ -757,18 +816,20 @@ local function Here()
     return iid, Words(name)
 end
 
-local last, lookAt, shown = 0, 0, nil
+local last, lookAt, hungryAt, shown = 0, 0, 0, nil
 host:SetScript("OnUpdate", function(_, dt)
     last = last + dt
     if last < 0.2 then return end
     last = 0
     local now = GetTime()
     local iid, place = Here()
-    local try = trying and not iid
-    if (run and run.map) ~= (iid or try and 2970 or nil) or run and (run.sample or false) ~= try then
+    if iid then peeking = false end
+    local how = not iid and (trying and "sample" or peeking and "last") or nil
+    local map = iid or how == "sample" and 2970 or how and DB().run.map or nil
+    if (run and run.map) ~= map or view ~= how then
         if run then Leave() end
         stranger = nil
-        if iid then Enter(iid) elseif try then Enter(2970, Sample()) end
+        if map then Enter(map, how, how == "sample" and Sample()) end
     end
     if iid then
         if place and run.place ~= place then run.place, dirty = place, true end
@@ -783,7 +844,7 @@ host:SetScript("OnUpdate", function(_, dt)
         end
     end
     -- The maps are copied from the screen: the tracker steps aside while M is open.
-    local show = run and ns.TrackerOn() and ns.Info().on and not (WorldMapFrame and WorldMapFrame:IsShown()) or false
+    local show = run and (trying or ns.TrackerOn()) and ns.Info().on and not (WorldMapFrame and WorldMapFrame:IsShown()) or false
     if show and not win then Build() end
     if show ~= shown and win then
         shown = show
@@ -791,15 +852,16 @@ host:SetScript("OnUpdate", function(_, dt)
         win:SetShown(show)
     end
     if not show then return end
-    local strata = run.sample and "DIALOG" or "LOW"              -- the example stands over the settings
+    local strata = trying and "DIALOG" or "LOW"              -- the example stands over the settings
     if win.strata ~= strata then win.strata = strata win:SetFrameStrata(strata) end
     win.Hover()
     Learn(now)
+    if hungry and now >= hungryAt then hungryAt, dirty = now + 2, true end
     if dirty then
         Draw()
         OffMinimap()
     end
-    local clock = Clock(time() - run.start)
+    local clock = Clock(win.done or run.start and (view == "last" and run.seen or time()) - run.start or 0)
     if clock ~= win.now then
         win.now = clock
         win.clock:SetText(clock)
