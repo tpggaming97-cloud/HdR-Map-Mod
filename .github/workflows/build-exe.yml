@@ -1,14 +1,15 @@
 name: Build the program
 
 # Builds "HdR Map Mod.exe" on Windows, starts it once to see that the menu opens
-# without a console or PowerShell, and keeps the file as a download of the run.
+# without a console or PowerShell, then commits the new file to the same branch.
 on:
   push:
     paths: ['HdR Map Mod.cmd', 'tools/build_exe.ps1', 'tools/exe/**', '.github/workflows/build-exe.yml']
+    branches: ['**']
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -31,6 +32,7 @@ jobs:
           $bmp = New-Object Drawing.Bitmap $b.Width, $b.Height
           [Drawing.Graphics]::FromImage($bmp).CopyFromScreen($b.Location, [Drawing.Point]::Empty, $b.Size)
           $bmp.Save("$PWD\screen.png")
+          "SHOT:" + [Convert]::ToBase64String([IO.File]::ReadAllBytes("$PWD\screen.png"))
           if ($p.HasExited) { throw "It closed by itself, code $($p.ExitCode)" }
           "Window: '$($p.MainWindowTitle)'"
           if ($p.MainWindowTitle -ne 'HdR Map Mod') { throw 'The menu did not open' }
@@ -39,10 +41,12 @@ jobs:
           $again = Start-Process $exe -PassThru
           if (-not $again.WaitForExit(8000)) { throw 'A second start did not hand over to the first' }
           Stop-Process $p
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: program
-          path: |
-            HdR Map Mod.exe
-            screen.png
+      - name: Save the new file
+        shell: bash
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add "HdR Map Mod.exe"
+          git commit -q -m "Build HdR Map Mod.exe"
+          git pull -q --rebase origin "$GITHUB_REF_NAME"
+          git push -q origin "HEAD:$GITHUB_REF_NAME"

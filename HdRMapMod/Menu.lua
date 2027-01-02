@@ -821,7 +821,7 @@ local function GuidePage()
     local f = Page("guide")
     local ROW = 78
     for i, v in ipairs({
-        { "Open the program", "HdR Map Mod.cmd, from the link below. Once after every PC start." },
+        { "Open the program", "HdR Map Mod.exe, from the link below. Once after every PC start." },
         { "Set the display", "Windowed or Windowed (Fullscreen), in the game options." },
         { "Press AUTO IN DUNGEONS", "In the program. It waits by the clock and shows up by itself." },
         { "Add DungeonJournal", "It gives your exact position. Without it you see the room.", "journal", "Found", "Not found" },
