@@ -2527,7 +2527,17 @@ namespace MinimapMonitor2
                 float wide = z.Width + 28, high = z.Height + 20 + (size ? 46 : 0);
                 g.FillRectangle(back, 20, 66, wide, high);
                 g.FillRectangle(bar, 20, 66, wide, 2);
-                g.DrawString(t, f, ink, 34, 76);
+                // Starea addonului, verde sau rosie, si tastele folosite des, portocalii.
+                string[] rows = t.Split('\n');
+                using (Brush good = new SolidBrush(Color.FromArgb(0x5F, 0xD3, 0x8A)))
+                using (Brush wrong = new SolidBrush(Color.FromArgb(0xFF, 0x6B, 0x61)))
+                    for (int i = 0; i < rows.Length; i++)
+                    {
+                        string w = rows[i];
+                        Brush b = !keys ? ink : w == "Live dungeon map" || w == "Addon: connected" ? good : w.StartsWith("Addon: ") ? wrong
+                            : w.StartsWith("Wheel") || w.StartsWith("Ctrl + wheel") || w.StartsWith("Esc ") ? bar : ink;
+                        g.DrawString(w, f, b, 34, 76 + i * z.Height / rows.Length);
+                    }
                 if (!size) return;
                 // Marimea sagetii, cu sageata de pe harta schimbata pe loc.
                 int y = (int)(66 + high) - 46;
