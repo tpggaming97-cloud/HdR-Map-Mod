@@ -27,12 +27,6 @@ jobs:
           $p = Start-Process $exe -PassThru
           Start-Sleep 8
           $p.Refresh()
-          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-          $b = [Windows.Forms.SystemInformation]::VirtualScreen
-          $bmp = New-Object Drawing.Bitmap $b.Width, $b.Height
-          [Drawing.Graphics]::FromImage($bmp).CopyFromScreen($b.Location, [Drawing.Point]::Empty, $b.Size)
-          $bmp.Save("$PWD\screen.png")
-          "SHOT:" + [Convert]::ToBase64String([IO.File]::ReadAllBytes("$PWD\screen.png"))
           if ($p.HasExited) { throw "It closed by itself, code $($p.ExitCode)" }
           "Window: '$($p.MainWindowTitle)'"
           if ($p.MainWindowTitle -ne 'HdR Map Mod') { throw 'The menu did not open' }
