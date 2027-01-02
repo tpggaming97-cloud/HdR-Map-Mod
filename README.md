@@ -24,19 +24,19 @@ Verificare: scrie `/hdrmap` în chat. Se deschide fereastra addonului, iar în *
 
 ## Noutăți pe versiuni
 
-- **2.0.2 beta**: meniu nou în program, setări, mărimi presetate pentru hartă, harta se deschide singură la scanare și nu mai acoperă jocul
-- **2.0.1 beta**: reparații la harta mică, poze, scanare, oprire și taste
-- **2.0 beta**: design complet nou pentru fereastră, distanță și orientare la meniul rapid, logo nou
-- **1.9 beta**: fereastră proprie, meniu rapid cât ții tasta, buton la minimap, mesaj de bun venit
-- **1.8 beta**: face singur poza hărții la fiecare etaj, consum mult mai mic în dungeon
-- **1.7 beta**: addonul doarme în afara dungeonurilor, mesaj în chat când intri și ieși
-- **1.6 beta**: mod automat, punct semitransparent când poziția e veche
-- **1.5 beta**: punctul live pe harta clară, copiată din `M`, cu întârziere mai mică
-- **1.4 beta**: harta live din DungeonJournal pe monitorul 2, rămâne pornită după ce închizi `M`
-- **1.3 beta**: reparat pâlpâitul hărții și al cursorului
-- **1.2 beta**: membrii grupului pe hartă
-- **1.1 beta**: planuri pentru 37 de instanțe, cu bossi și camera ta
-- **1.0 beta**: minimapul și harta live pe monitorul 2, fereastră redimensionabilă
+- **0.2.0.2 beta**: meniu nou în program, setări, mărimi presetate pentru hartă, harta se deschide singură la scanare și nu mai acoperă jocul
+- **0.2.0.1 beta**: reparații la harta mică, poze, scanare, oprire și taste
+- **0.2.0 beta**: design complet nou pentru fereastră, distanță și orientare la meniul rapid, logo nou
+- **0.1.9 beta**: fereastră proprie, meniu rapid cât ții tasta, buton la minimap, mesaj de bun venit
+- **0.1.8 beta**: face singur poza hărții la fiecare etaj, consum mult mai mic în dungeon
+- **0.1.7 beta**: addonul doarme în afara dungeonurilor, mesaj în chat când intri și ieși
+- **0.1.6 beta**: mod automat, punct semitransparent când poziția e veche
+- **0.1.5 beta**: punctul live pe harta clară, copiată din `M`, cu întârziere mai mică
+- **0.1.4 beta**: harta live din DungeonJournal pe monitorul 2, rămâne pornită după ce închizi `M`
+- **0.1.3 beta**: reparat pâlpâitul hărții și al cursorului
+- **0.1.2 beta**: membrii grupului pe hartă
+- **0.1.1 beta**: planuri pentru 37 de instanțe, cu bossi și camera ta
+- **0.1.0 beta**: minimapul și harta live pe monitorul 2, fereastră redimensionabilă
 
 ## Cum îl folosești
 
