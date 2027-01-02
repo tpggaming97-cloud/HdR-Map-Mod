@@ -1478,6 +1478,13 @@ namespace MinimapMonitor2
         int preset = 2, spot = 4;      // 1-3 = PresetPart, 4 = facuta de mana; locul 0-8, -1 = mutata de mana
         bool wheelResize, onTop;
         int arrowSize = 100;                     // procente
+        Rectangle smaller, bigger;               // butoanele ei din lista de taste de pe harta; goale cand lista e ascunsa
+
+        void GrowArrow(int by)
+        {
+            arrowSize = Math.Max(MenuView.MinArrow, Math.Min(MenuView.MaxArrow, arrowSize + by));
+            SaveConfig(); Invalidate();
+        }
         static readonly double[] PresetPart = { 1, 0.8, 0.6, 0.4 };
         Size lastClient = Size.Empty;
         readonly string cfg = Path.Combine(Path.Combine(
@@ -1670,7 +1677,7 @@ namespace MinimapMonitor2
             else if (id == "no" || id == "home") menu.Page = Page.Home;
             else if (id == "ontop") { onTop = !onTop; SaveConfig(); }
             else if (id == "help") { help = !help; SaveConfig(); }
-            else if (id == "arrow0" || id == "arrow1") { arrowSize = Math.Max(MenuView.MinArrow, Math.Min(MenuView.MaxArrow, arrowSize + (id == "arrow1" ? 25 : -25))); SaveConfig(); }
+            else if (id == "arrow0" || id == "arrow1") GrowArrow(id == "arrow1" ? 10 : -10);
             else if (id == "wheel0" || id == "wheel1") { wheelResize = id == "wheel1"; SaveConfig(); }
             else if (id.StartsWith("size", StringComparison.Ordinal)) UsePreset(id[4] - '0');
             else if (id.StartsWith("spot", StringComparison.Ordinal)) UseSpot(id[4] - '0');
@@ -2233,6 +2240,7 @@ namespace MinimapMonitor2
                     long v = m.LParam.ToInt64();
                     Point p = PointToClient(new Point((short)(v & 0xFFFF), (short)((v >> 16) & 0xFFFF)));
                     const int edge = 12;
+                    if (smaller.Contains(p) || bigger.Contains(p)) { m.Result = new IntPtr(1); return; }   // butoanele de pe harta
                     bool l = p.X < edge, r = p.X >= ClientSize.Width - edge;
                     bool t = p.Y < edge, b = p.Y >= ClientSize.Height - edge;
                     int hit = mapFull ? 1 : 2;   // interior: fix pe tot monitorul, mutabil ca fereastra
@@ -2289,9 +2297,17 @@ namespace MinimapMonitor2
             Invalidate();
         }
 
+        protected override void OnMouseDown(MouseEventArgs e)
+        {
+            base.OnMouseDown(e);
+            if (e.Button != MouseButtons.Left || mode != Mode.Map) return;
+            if (smaller.Contains(e.Location)) GrowArrow(-10); else if (bigger.Contains(e.Location)) GrowArrow(10);
+        }
+
         protected override void OnMouseDoubleClick(MouseEventArgs e)
         {
             base.OnMouseDoubleClick(e);
+            if (smaller.Contains(e.Location) || bigger.Contains(e.Location)) return;
             if (e.Button == MouseButtons.Left) ToggleFull();
         }
 
@@ -2439,8 +2455,8 @@ namespace MinimapMonitor2
                 case Keys.PageUp: FlipPage(-1); return true;
                 case Keys.PageDown: FlipPage(1); return true;
                 case Keys.H: help = !help; SaveConfig(); Invalidate(); return true;
-                case Keys.Left: Nudge(-1, 0, 0); return true;
-                case Keys.Right: Nudge(1, 0, 0); return true;
+                case Keys.Left: if (mode == Mode.Map) GrowArrow(-10); else Nudge(-1, 0, 0); return true;
+                case Keys.Right: if (mode == Mode.Map) GrowArrow(10); else Nudge(1, 0, 0); return true;
                 case Keys.Up: Nudge(0, -1, 0); return true;
                 case Keys.Down: Nudge(0, 1, 0); return true;
                 case Keys.Add: case Keys.Oemplus: case Keys.Oemplus | Keys.Shift: ZoomBy(true); return true;
@@ -2458,12 +2474,14 @@ namespace MinimapMonitor2
                 using (Pen rim = new Pen(Theme.Orange, 2)) e.Graphics.DrawRectangle(rim, 1, 1, ClientSize.Width - 2, ClientSize.Height - 2);
             }
             string t = status;
+            smaller = bigger = Rectangle.Empty;
+            bool keys = help && ClientSize.Width >= 800 && ClientSize.Height >= 450 && mode != Mode.Menu;
             // Intr-o fereastra mica textul ar acoperi harta.
-            if (help && ClientSize.Width >= 800 && ClientSize.Height >= 450 && mode != Mode.Menu) t += (t.Length > 0 ? "\n\n" : "") + (mode == Mode.Minimap
+            if (keys) t += (t.Length > 0 ? "\n\n" : "") + (mode == Mode.Minimap
                 ? "S  -  select minimap\nWheel, + / -  -  zoom\nArrows  -  move\n2  -  Map"
                 : (linked ? (Live || Journal ? "Live dungeon map" : "Addon: connected") : "Addon: sleeping or not found") + (wheelResize ? "\nWheel  -  resize" + (Dungeon ? "" : "\nCtrl + wheel, + / -  -  zoom") : (Dungeon ? "" : "\nWheel, + / -  -  zoom") + "\nCtrl + wheel  -  resize")
                     + "\nP  -  next size\nDrag edges  -  resize\nR / double-click  -  " + (mapFull ? "window" : "full screen")
-                    + (mapFull ? "" : "\nDrag inside  -  move") + (Dungeon ? "\nPageUp / PageDown  -  floor" : "") + "\n1  -  Minimap")
+                    + (mapFull ? "" : "\nDrag inside  -  move") + (Dungeon ? "\nPageUp / PageDown  -  floor" : "") + "\n1  -  Minimap\nLeft / Right  -  arrow size")
                 + "\nM  -  other monitor\nH  -  hide this text\nEsc  -  menu";
             if (t.Length == 0 || mode == Mode.Menu) return;
             Graphics g = e.Graphics;
@@ -2478,9 +2496,28 @@ namespace MinimapMonitor2
                 Theme.DrawLogo(g, new RectangleF(28, 25, 36, 36));
                 Theme.DrawText(g, "HdR Map", 18, FontStyle.Regular, Theme.Text, new RectangleF(68, 20, 138, 46), StringAlignment.Near);
                 SizeF z = g.MeasureString(t, f);
-                g.FillRectangle(back, 20, 66, z.Width + 28, z.Height + 20);
-                g.FillRectangle(bar, 20, 66, z.Width + 28, 2);
+                bool size = keys && mode == Mode.Map;
+                float wide = z.Width + 28, high = z.Height + 20 + (size ? 46 : 0);
+                g.FillRectangle(back, 20, 66, wide, high);
+                g.FillRectangle(bar, 20, 66, wide, 2);
                 g.DrawString(t, f, ink, 34, 76);
+                if (!size) return;
+                // Marimea sagetii, cu sageata de pe harta schimbata pe loc.
+                int y = (int)(66 + high) - 46;
+                smaller = new Rectangle(92, y, 36, 34); bigger = new Rectangle(194, y, 36, 34);
+                Theme.DrawText(g, "Arrow", 17, FontStyle.Regular, Theme.Text, new RectangleF(32, y, 60, 34), StringAlignment.Near);
+                Theme.DrawText(g, arrowSize + "%", 17, FontStyle.Regular, Theme.Text, new RectangleF(128, y, 66, 34), StringAlignment.Center);
+                foreach (Rectangle b in new Rectangle[] { smaller, bigger })
+                {
+                    bool more = b == bigger, can = more ? arrowSize < MenuView.MaxArrow : arrowSize > MenuView.MinArrow;
+                    Theme.DrawBox(g, b, 6, Theme.Card, can ? Theme.Orange : Theme.Line);
+                    int mx = b.X + b.Width / 2, my = b.Y + b.Height / 2;
+                    using (Pen p = new Pen(can ? Theme.Text : Theme.Edge, 2))
+                    {
+                        g.DrawLine(p, mx - 6, my, mx + 6, my);
+                        if (more) g.DrawLine(p, mx, my - 6, mx, my + 6);
+                    }
+                }
             }
         }
 

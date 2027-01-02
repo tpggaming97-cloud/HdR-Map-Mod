@@ -108,6 +108,7 @@ La primul **Minimap** dai click pe centrul minimapului și tragi până la margi
 | `A` | În meniu: modul automat pornit / oprit |
 | `S` | În meniu: setări |
 | Rotița, `+`, `-` | Zoom |
+| Săgeți stânga / dreapta | Pe hartă: săgeata ta mai mică / mai mare. La fel cu butoanele − și + din lista de taste |
 | `Ctrl` + rotița | Harta: mai mare / mai mică (în setări poți inversa cu rotița simplă) |
 | `P` | Harta: următoarea mărime presetată |
 | `R` sau dublu click | Harta: fereastră / tot monitorul |
