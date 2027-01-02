@@ -1243,8 +1243,65 @@ local function RoomInstead(now)
     return not here31.x and now - dotAt.time > 5 and state.hasPos and dungeon and HdRMapModDB and HdRMapModDB.plans and not shot
 end
 
+-- Where we most likely are when a dungeon starts: where we were before a /reload, where we came in last time, the door on the plan, or
+-- the room. Returns { x, y, z, wide, high, guess }, see Live.Start, and the floor. The live position starts from there.
+local ENTRY = { [289] = { 196.4, 127, 134.9 } }    -- Scholomance: no door on its plans
+local cameIn = true        -- through the entrance, not with a /reload
+local cameAt = 0
+local function OffPlan(page, u, v)
+    local b = dungeon.pages[page].box
+    return b[1] - v * (b[1] - b[3]), b[2] - u * (b[2] - b[4])
+end
+local function GroundAt(x, y)
+    local p = dungeon and dungeon.pages[state.page]
+    if not (p and p.ground and p.box) then return end
+    local b = p.box
+    local col, row = math.floor((b[2] - y) / (b[2] - b[4]) * 24), math.floor((b[1] - x) / (b[1] - b[3]) * 16)
+    if col < 0 or col > 23 or row < 0 or row > 15 then return end
+    return p.ground[row * 24 + col + 1], 40
+end
+local function Before(u, v)
+    local db = HdRMapModDB or {}
+    local last, entry = db.last, db.entries and db.entries[tostring(state.map)]
+    if not cameIn and type(last) == "table" and last.map == state.map and time() - (last.time or 0) < 1800 and dungeon.pages[last.page or 1] then
+        return { last.x, last.y, last.z, 15, 10 }, last.page
+    end
+    if type(entry) == "table" and dungeon.pages[entry[4] or 1] then return { entry[1], entry[2], entry[3], 25, 15 }, entry[4] end
+    entry = ENTRY[state.map]
+    if entry then return { entry[1], entry[2], entry[3], 25, 20 } end
+    local x, y, page, guess
+    for i, p in ipairs(dungeon.pages) do
+        for _, d in ipairs(p.box and p.doors or {}) do
+            local dx, dy = OffPlan(i, d[1], d[2])
+            if not x then x, y, page = dx, dy, i
+            elseif (dx - x) ^ 2 + (dy - y) ^ 2 > 80 ^ 2 then
+                guess = true                            -- several entrances: the one on this floor, and look everywhere
+                if i == state.page and page ~= i then x, y, page = dx, dy, i end
+            end
+        end
+    end
+    if guess and page ~= state.page then x = nil end
+    if x then return { x, y, nil, 25, nil, guess }, page end
+    if u and dungeon.pages[state.page] and dungeon.pages[state.page].box then
+        x, y = OffPlan(state.page, u, v)
+        return { x, y, nil, 60 }
+    end
+end
+
+-- A place on the floor we are on. A position that is only reckoned, or a little off the plan, stays at its border: seen is better
+-- than gone, and the window draws it faint.
+local function Put01(x, y, old)
+    local u, v = OnPlan(state.map, state.page, x, y)
+    if not u then return end
+    if not Inside(u, v) then
+        if not old and (u < -0.1 or u > 1.1 or v < -0.1 or v > 1.1) then return end
+        u, v, old = math.max(0, math.min(1, u)), math.max(0, math.min(1, v)), true
+    end
+    return u, v, old
+end
+
 -- Our own live position: started in a dungeon we have a plan of, and used wherever it lands on the plan.
-function FindExact(now, roomKnown)
+function FindExact(now, roomU, roomV)
     exact = nil
     if not (enabled and Own()) then ns.Live.Stop(); return end
     if liveIn ~= state.map then liveIn = state.map; ns.Live.Stop() end
@@ -1254,20 +1311,38 @@ function FindExact(now, roomKnown)
             local b, new = p.box, true
             if b then
                 local x, y = (b[1] + b[3]) / 2, (b[2] + b[4]) / 2
-                for i = 1, #at, 2 do if (at[i] - x) ^ 2 + (at[i + 1] - y) ^ 2 < 3000 ^ 2 then new = false end end
-                if new then at[#at + 1], at[#at + 2] = x, y end
+                for _, a in ipairs(at) do if (a[1] - x) ^ 2 + (a[2] - y) ^ 2 < 3000 ^ 2 and not p.ground then new = false end end
+                if new then
+                    local z, low, high
+                    for _, g in ipairs(p.ground or {}) do z, low, high = (z or 0) + g / #p.ground, math.min(low or g, g), math.max(high or g, g) end
+                    at[#at + 1] = { x, y, z, math.max(b[1] - b[3], b[2] - b[4]) / 2, z and math.max(30, (high - low) / 2) }
+                end
             end
         end
-        ns.Live.Start(unpack(at))
+        local from, page = Before(roomU, roomV)
+        if page and not roomU and now >= heldUntil then state.page = page end
+        ns.Live.Start(at, from, GroundAt)
+        cameAt = now
     end
     local x, y, z, old = ns.Live.Get()
     if not x then return end
     if now >= heldUntil and not old then
-        state.page = FloorStep(state.map, dungeon, x, y, z, roomKnown and state.page) or state.page
+        state.page = FloorStep(state.map, dungeon, x, y, z, roomU and state.page) or state.page
     end
-    local u, v = OnPlan(state.map, state.page, x, y)
-    if Inside(u, v) then
-        exact = { x = u, y = v, old = old }
+    if not old then
+        HdRMapModDB = HdRMapModDB or {}
+        local last = HdRMapModDB.last or {}
+        HdRMapModDB.last = last
+        last.map, last.page, last.x, last.y, last.z, last.time = state.map, state.page, x, y, z, time()
+        if cameIn and now - cameAt < 15 then
+            HdRMapModDB.entries = HdRMapModDB.entries or {}
+            HdRMapModDB.entries[tostring(state.map)] = { x, y, z, state.page }
+        end
+        cameIn = false
+    end
+    local u, v, faint = Put01(x, y, old)
+    if u then
+        exact = { x = u, y = v, old = faint }
         state.hasPos, state.x, state.y = true, u, v
     end
 end
@@ -1303,7 +1378,7 @@ local function Update()
                     for _, spot in ipairs(roomSpots or {}) do if spot[1] == held then x, y = spot[2], spot[3] end end
                 end
                 if x then state.hasPos, state.x, state.y = true, x, y end
-                FindExact(now, x ~= nil)
+                FindExact(now, x, y)
             else
                 state.page = 0
             end
@@ -1312,8 +1387,8 @@ local function Update()
         if not slow and exact then
             local x, y, _, old = ns.Live.Get()
             local u, v
-            if x then u, v = OnPlan(state.map, state.page, x, y) end
-            if Inside(u, v) then exact.x, exact.y, exact.old, state.x, state.y = u, v, old, u, v end
+            if x then u, v, old = Put01(x, y, old) end
+            if u then exact.x, exact.y, exact.old, state.x, state.y = u, v, old, u, v end
         end
         if not dungeon and ns.Live then exact = nil; ns.Live.Stop() end
     else
@@ -1356,7 +1431,11 @@ end)
 strip:SetScript("OnEvent", function(_, event, ...)
     if event == "CHAT_MSG_ADDON" then ReadRoom(...); return end
     slowAt = 0
-    if event == "PLAYER_ENTERING_WORLD" then HookJournal(); WantSmallMap(); Wake() end
+    if event == "PLAYER_ENTERING_WORLD" then
+        local login, reload = ...
+        cameIn = not (login or reload)
+        if cameIn and ns.Live then ns.Live.Stop() end       -- through a door: start from there
+        HookJournal(); WantSmallMap(); Wake() end
     Layout()
 end)
 strip:RegisterEvent("CHAT_MSG_ADDON")
@@ -1426,7 +1505,7 @@ SlashCmdList.HDRMAPMOD = function(msg)
     end
     if state.instance then
         if Own() then
-            Say(here31 and ("live position %.1f, %.1f%s."):format(here31.x * 100, here31.y * 100, here31.stale and " (old)" or "") or "showing the plan and your room.")
+            Say(here31 and ("live position %.1f, %.1f%s."):format(here31.x * 100, here31.y * 100, here31.stale and " (estimated)" or "") or "showing the plan and your room.")
             Say(ns.Live.Status() .. ".")
             local d = ns.Dungeons[state.map or 0]
             if d and not here31 and ns.Live.Get() and not OnPlan(state.map, state.page, 0, 0) then

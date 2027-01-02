@@ -65,7 +65,7 @@ end
 local function walk(turn) return function(_, dt) you.speed = 7; you.yaw = you.yaw + (turn or 0) * dt
   you.x, you.y = you.x + 7 * dt * math.cos(you.yaw), you.y + 7 * dt * math.sin(you.yaw) end end
 local function stand() you.speed = 0 end
-assert(ns.Live.Available()); ns.Live.Start(0, 0); assert(quest == 77 or true)
+assert(ns.Live.Available()); ns.Live.Start({ { 0, 0 } }); assert(quest == 77 or true)
 run("standing", 6, stand, 1); local s = sets; run("resting", 3, stand, 1)
 print("switches while resting: " .. sets - s); assert(alpha == 0, "the game's arrow is visible")
 run("walking", 8, walk(), 1.5); run("walking in a curve", 8, walk(0.8), 1.5); run("slow computer, 25 fps", 6, walk(-0.5), 4, 25)
@@ -81,10 +81,10 @@ run("looking up again", 4, function(_, dt) you.pitch = math.min(-0.2, you.pitch 
 secretSpeed = true; run("speed is secret, walking", 6, walk(0.4), 2); run("speed is secret, standing", 4, function() end, 2); secretSpeed = false
 ns.Live.Stop(); assert(quest == 77 and not pin and alpha == 1, "what the player tracked is not put back"); assert(not ns.Live.Get())
 print("gives the player's quest back: ok")
-ns.Live.Start(0, 0); run("first fix while walking", 8, walk(0.5), 2)
+ns.Live.Start({ { 0, 0 } }); run("first fix while walking", 8, walk(0.5), 2)
 quest, pin = 99, nil; run("a quest is clicked", 2, stand, 2); ns.Live.Stop(); assert(quest == 99, "the clicked quest is lost"); print("keeps a quest clicked meanwhile: ok")
-you.pitch = -0.2; delay = 2; ns.Live.Start(0, 0); run("arrow one frame late", 25, stand, "any"); run("arrow one frame late", 5, stand, 2); ns.Live.Stop(); delay = 1
-place[5][4] = place[5][4] + 400; place[6][2] = place[6][2] + 900; ns.Live.Start(0, 0); run("two wrong markers", 12, walk(0.3), "any"); run("two wrong markers, later", 6, walk(0.3), 3); ns.Live.Stop()
+you.pitch = -0.2; delay = 2; ns.Live.Start({ { 0, 0 } }); run("arrow one frame late", 25, stand, "any"); run("arrow one frame late", 5, stand, 2); ns.Live.Stop(); delay = 1
+place[5][4] = place[5][4] + 400; place[6][2] = place[6][2] + 900; ns.Live.Start({ { 0, 0 } }); run("two wrong markers", 12, walk(0.3), "any"); run("two wrong markers, later", 6, walk(0.3), 3); ns.Live.Stop()
 -- another addon that tracks flight masters too
-ns.Live.Start(0, 0); run("another addon", 4, function() pin = { 2, math.random(70) } end, "any"); assert(ns.Live.Blocked(), "fights with another addon"); print("leaves another addon alone: ok")
+ns.Live.Start({ { 0, 0 } }); run("another addon", 4, function() pin = { 2, math.random(70) } end, "any"); assert(ns.Live.Blocked(), "fights with another addon"); print("leaves another addon alone: ok")
 if BAD then error("the live position is not good enough") end

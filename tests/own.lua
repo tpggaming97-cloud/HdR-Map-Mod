@@ -8,10 +8,11 @@ head = head:gsub('for _, f in ipairs%({ "Dungeons.lua", "Markers.lua", "Places.l
 for _, f in ipairs({ "Dungeons.lua", "Markers.lua", "Places.lua", "Position.lua", "HdRMap.lua" }) do]] end)
 head = head:gsub("dump%(tag%) end end", "dump(tag); count = (count or 0) + 1 end end")
 local body = [[
+time = os.time
 local live, calls = nil, { start = 0, stop = 0 }
 local on = false
 ns.Live.Available = function() return true end; ns.Live.Running = function() return on end
-ns.Live.Start = function() if not on then calls.start = calls.start + 1 end on = true end
+ns.Live.Start = function(list, from) began = { list, from }; if not on then calls.start = calls.start + 1 end on = true end
 ns.Live.Stop = function() if on then calls.stop = calls.stop + 1 end on = false end
 ns.Live.Get = function() if live and on then return live[1], live[2], live[3], live.old end end; ns.Live.Status = function() return "fine" end
 assert(ns.Dungeons[36].pages[1].box, "Markers.lua gives no borders")
@@ -23,7 +24,8 @@ run("A-searching", 3); assert(on, "not started in a dungeon")
 live = { -50, -25, 0 }; run("B-exact", 3)
 run("C-wait", 30); run("C-picture", 30); assert(not shown[cover], "the plan is left on the screen")
 run("D-after", 60); assert(HdRMapModDB.photos["36:1"], "no picture")
-live.old = true; run("E-old", 2); live.old = nil
+live.old = true; run("E-old", 2)
+live.old = nil
 live = { -50, 190, 0 }; run("F-walked", 3)
 live = { -250, -400, 0 }; run("G-other-floor", 3)
 run("G-picture", 80); combat = true; live = nil; run("H-lost", 3); combat = false
@@ -46,6 +48,11 @@ local function find(f, name, seen)
   end
 end
 local state = assert(find(strip.scripts.OnUpdate, "state"))
+do  -- reckoned, and off the plan: the point stays at the border
+  local iidWas, liveWas = iid, live
+  iid = 36; live = { -50, -25, 0 }; run("reckon", 2); live = { -50, 260, 0, old = true }; run("reckon", 2)
+  assert(state.hasPos and state.x == 0, "a reckoned point off the plan is gone"); iid, live = iidWas, liveWas
+end
 -- the floors of the new dungeons: known places of Scholomance, then every room's middle
 local function floor(want, x, y, z)
   live = { x, y, z }; run("floor", 1)
@@ -67,7 +74,7 @@ end
 combat = false
 -- leaving, switching off
 inst = false; strip.scripts.OnEvent(strip, "PLAYER_ENTERING_WORLD"); run("P-out", 60); assert(not on, "still tracking outside")
-inst, iid = true, 36; strip.scripts.OnEvent(strip, "PLAYER_ENTERING_WORLD"); run("Q-in", 2); assert(on); SlashCmdList.HDRMAPMOD("off"); assert(not on, "off still tracks"); SlashCmdList.HDRMAPMOD("on")
+inst, iid = true, 36; strip.scripts.OnEvent(strip, "PLAYER_ENTERING_WORLD"); run("Q-in", 2); assert(on); assert(began[2] and began[2][1] == HdRMapModDB.entries["36"][1], "does not start where we came in last time"); SlashCmdList.HDRMAPMOD("off"); assert(not on, "off still tracks"); SlashCmdList.HDRMAPMOD("on")
 -- DungeonJournal is there: it does the work, unless its live position is switched off
 ForeverDungeonJournal_NS = { IsWorldMapOverlayAttached = function() return false end }; ForeverDungeonJournalDB = { smallMap = { on = false } }
 run("R-journal", 2); assert(not on, "both track"); ForeverDungeonJournalDB.livePositionOff = true; run("S-journal-off", 2); assert(on, "nobody tracks")

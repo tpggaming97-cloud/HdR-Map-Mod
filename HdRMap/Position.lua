@@ -94,6 +94,52 @@ local function LearnSlide(u, angle)
     slideTries = {}
 end
 
+-- Markers in front of us but outside of the screen: the game keeps their arrow at the border. Two ways to do that are likely:
+-- 1: each direction by itself (at the top, left and right still count), 2: along the line from the middle of the screen. Which
+-- one it is gets measured while the position is known, and then these arrows help as well: the camera often looks down.
+local law
+local lawTries = {}
+local function LoadLaw()
+    local s = HdRMapModDB and HdRMapModDB.border
+    law = type(s) == "table" and s.key == SlideKey() and tonumber(s.law) or nil
+    lawTries = {}
+end
+
+-- a * u + b * v = c for the place (u, v) on an endless screen, when the arrow is at x, y of the border.
+local function BorderLine(which, x, y)
+    local w, h = lens.w, lens.h
+    if which == 2 then
+        local dx, dy = x - w / 2, y - h / 2
+        local d = sqrt(dx * dx + dy * dy)
+        return dy / d, -dx / d, (dy * w / 2 - dx * h / 2) / d
+    end
+    local low = h * 0.03
+    local atSide, atEnd = x < w * 0.03 or x > w * 0.97, y < low or y > h - low
+    if atSide == atEnd then return end
+    if atEnd then return 1, 0, x end
+    return 0, 1, y
+end
+
+local function LearnLaw(x, y, u, v)
+    local miss = {}
+    for i = 1, 2 do
+        local a, b, c = BorderLine(i, x, y)
+        if not a then return end
+        miss[i] = abs(a * u + b * v - c)
+    end
+    if abs(miss[1] - miss[2]) < 20 then return end     -- says nothing about which one it is
+    lawTries[#lawTries + 1] = miss[1] < 6 and 1 or miss[2] < 6 and 2 or 0
+    HdRMapModDB = HdRMapModDB or {}
+    local all = HdRMapModDB.borders or {}               -- a few examples, to look at if it is neither
+    HdRMapModDB.borders = all
+    if #all < 80 then all[#all + 1] = ("%dx%d %.1f %.1f %.1f %.1f"):format(lens.w, lens.h, x, y, u, v) end
+    if #lawTries < 15 then return end
+    local n = { [0] = 0, 0, 0 }
+    for _, k in ipairs(lawTries) do n[k] = n[k] + 1 end
+    for i = 1, 2 do if n[i] >= 13 then law = i; HdRMapModDB.border = { key = SlideKey(), law = i } end end
+    lawTries = {}
+end
+
 -- Small linear algebra ------------------------------------------------------------------------------------------------
 
 -- Solves A x = b for a symmetric positive A of size n (Cholesky). A and b are overwritten; nil when it cannot be done.
@@ -141,7 +187,8 @@ local function Misfit(p, n, list, now)
     local sum = 0
     for _, r in ipairs(list) do
         local u, v, ahead, right = Project(PoseAt(p, n, r.time - now), r.m, r.zoom)
-        if r.back then sum = sum + (ahead < 0 and BACK * (lens.w / 2 + slide * Behind(right, ahead) - r.u) ^ 2 or 4e6)
+        if r.a then sum = sum + (ahead > 1 and math.min(4e6, BACK * (r.a * u + r.b * v - r.c) ^ 2) or 4e6)
+        elseif r.back then sum = sum + (ahead < 0 and BACK * (lens.w / 2 + slide * Behind(right, ahead) - r.u) ^ 2 or 4e6)
         elseif ahead < 1 then sum = sum + 4e6
         else sum = sum + math.min(4e6, (u - r.u) ^ 2 + (v - r.v) ^ 2) end
     end
@@ -181,7 +228,13 @@ local function Fit(start, n, list, now, rounds, hold, middle)
         for _, r in ipairs(list) do
             local dt = r.time - now
             local u, v, ahead, right = Project(PoseAt(p, n, dt), r.m, r.zoom, true)
-            if r.back then
+            if r.a then
+                if ahead > 1 then
+                    local w = sqrt(BACK)
+                    for i = 1, 5 do gu[i] = (r.a * gu[i] + r.b * gv[i]) * w end
+                    Add(gu, (r.c - r.a * u - r.b * v) * w, dt)
+                end
+            elseif r.back then
                 if ahead < 0 then
                     -- u = middle + slide * angle; the slope of the angle follows from the slope of right / ahead.
                     local w = sqrt(BACK)
@@ -330,6 +383,11 @@ end
 local LIMIT = 25
 local function Use(r)
     local u, v, ahead, right = Project(pose, r.m, r.zoom, true)
+    if r.a then
+        if ahead < 1 then return false end
+        for i = 1, 5 do gu[i] = r.a * gu[i] + r.b * gv[i] end
+        return Learn(gu, 1, 5, r.c - r.a * u - r.b * v, 1 + (0.003 * (abs(u - lens.w / 2) + abs(v - lens.h / 2))) ^ 2, LIMIT) <= LIMIT
+    end
     if r.back then
         if ahead >= 0 then return false end
         local k = -slide / (1 + (right / ahead) ^ 2) / lens.f
@@ -353,6 +411,46 @@ local function Use(r)
     if ahead < 1 then return false end
     local b = Learn(gv, 1, 5, r.v - v, NOISE ^ 2, LIMIT)
     return a <= LIMIT and b <= LIMIT, surprised
+end
+
+-- Where the feet go ---------------------------------------------------------------------------------------------------------
+
+-- The keys for walking, as the player set them, only to read whether they are down.
+local WAYS = { f = "MOVEFORWARD", b = "MOVEBACKWARD", l = "STRAFELEFT", r = "STRAFERIGHT", tl = "TURNLEFT", tr = "TURNRIGHT" }
+local function Down(way)
+    if type(GetBindingKey) ~= "function" or type(IsKeyDown) ~= "function" then return false end
+    local ok, one, two = pcall(GetBindingKey, WAYS[way])
+    if not ok then return false end
+    for _, key in pairs({ one, two }) do if Ask(IsKeyDown, key:match("[^%-]+$") or key) then return true end end
+    return false
+end
+local function Mouse(button) return type(IsMouseButtonDown) == "function" and Ask(IsMouseButtonDown, button) or false end
+
+-- In which direction we walk, as an angle in the world, and how far that may be off. camera: where the camera looks.
+local body
+local function Way(camera, dt)
+    local left, right = Mouse("LeftButton"), Mouse("RightButton")
+    local tl, tr = Down("tl"), Down("tr")
+    if left and not right and body then
+        -- The left button turns only the camera.
+        body = body + ((tl and 1 or 0) - (tr and 1 or 0)) * pi * dt
+    elseif camera then body = camera end
+    if not body then return end
+    local ahead = ((Down("f") or left and right) and 1 or 0) - (Down("b") and 1 or 0)
+    local aside = ((Down("l") or right and tl) and 1 or 0) - ((Down("r") or right and tr) and 1 or 0)
+    if ahead == 0 and aside == 0 then return body, 0.5 end      -- running by itself, following somebody, or no keys known
+    return body + atan2(aside, ahead), 0.2
+end
+
+-- The filter learns from it that we do not drift sideways.
+local function Steer(dt, speed, way, loose)
+    if dt <= 0 or not way or not speed or speed <= 0 then return end
+    local c, s = cos(way), sin(way)
+    local noise = (loose * speed) ^ 2 * 0.5 / dt
+    line[6], line[7] = -s, c
+    Learn(line, 6, 7, pose[6] * s - pose[7] * c, noise, 1e9)
+    line[6], line[7] = c, s
+    Learn(line, 6, 7, speed - pose[6] * c - pose[7] * s, noise, 1e9)
 end
 
 -- Tracking ------------------------------------------------------------------------------------------------------------
@@ -457,7 +555,9 @@ local function Marks()
 end
 
 local homes = { { 0, 0, 100 } }  -- where to start looking: the middle of this dungeon, and of any part far from it
-local result                -- { x, y, z, time, seen = when it was measured }
+-- Where we think we are: { x, y, z, time = when it was last measured, wide, high = how far off it may be by now, camera = where the
+-- camera looks, away = it turned out to be wrong }. Between two measurements it moves along with our steps.
+local result
 local turn = 0
 local lastHit, lastBehind  -- the marker that was read last, and whether it is behind us
 local function Next(now)
@@ -466,12 +566,13 @@ local function Next(now)
     local seen, seenAt, other, otherAt, back, backAt, count = nil, -1, nil, -1, nil, -1, 0
     for _, m in ipairs(Marks()) do
         if m.bad < 5 and m ~= current then
-            local visible, behind
+            local visible, behind, beside
             local wait = now - m.used        -- the one that waited longest is next
             if (m.blank or 0) >= 2 then wait = wait * 0.02 end   -- the game never shows an arrow for this one
             if pose then
                 local u, v, ahead, right = Project(pose, m, zoom)
                 visible = ahead > 30 and u > lens.w * 0.04 and u < lens.w * 0.96 and v > lens.h * 0.05 and v < lens.h * 0.95
+                beside = law and not visible and ahead > 30
                 behind = ahead < 0 and abs(Behind(right, ahead)) < 1.1
                 wait = math.min(wait, 5) * (1 + 3000 / (abs(ahead) + 300))   -- near ones say more about the place
             else
@@ -487,14 +588,14 @@ local function Next(now)
             if visible then
                 count = count + 1
                 if wait > seenAt then seen, seenAt = m, wait end
-            elseif behind and wait > backAt then back, backAt = m, wait
+            elseif (behind or beside) and wait > backAt then back, backAt = m, wait
             elseif wait > otherAt then other, otherAt = m, wait end
         end
     end
     local pick = seen or other
     if pose then
         -- Few of them in front of us (the camera looks down steeply): those behind help, once slide is known.
-        if back and slide and (count < 4 and turn % 2 == 0 or not seen) then pick = back
+        if back and (slide or law) and (count < 4 and turn % 2 == 0 or not seen) then pick = back
         elseif back and not slide and count >= 5 and turn % 12 == 0 then pick = back
         elseif other and count < 3 and turn % 3 == 0 then pick = other end
     elseif other and (count < 8 and turn % 3 ~= 0 or turn % 4 == 0) then pick = other end
@@ -506,7 +607,6 @@ end
 local readings = {}         -- the last ones, for a first fix
 local goodAt, misses, lastX, lastY, lastStep = -1e9, 0, nil, nil, nil
 local try, best, bestCost, tries = 0, nil, nil, 0
-local stoodFrom             -- standing still since then
 local doubt = 0             -- how often the arrows surprise the filter lately, 0..1
 local calm, rest = 0, nil   -- standing still: nothing is switched until the arrow moves
 
@@ -531,8 +631,8 @@ local function Recent(now, age)
         elseif now - r.time <= (age or FRESH) and not known[r.m] then
             known[r.m] = true
             list[#list + 1] = r
-            numbers = numbers + (r.back and 1 or 2)
-            if not r.back then seen = seen + 1 end
+            numbers = numbers + ((r.back or r.a) and 1 or 2)
+            if not (r.back or r.a) then seen = seen + 1 end
         end
     end
     return list, numbers, seen
@@ -540,21 +640,37 @@ end
 
 -- Looks for a fix, a few starting directions per frame so that the game does not stutter. Around where we were a moment ago, or
 -- around the middle of the dungeon: the closer that is known, the fewer arrows are enough.
-local function Search(now, standing, stood)
-    local age = result and now - result.seen
-    local near = result and (stood or age < 60)
+local ground                -- ground(x, y): how high the floor is there, and how far off that may be; nil when it is not known
+local function Ground(x, y)
+    if ground then return ground(x, y) end
+end
+
+local settledAt, settled = 0, false    -- when settle was last changed, and whether it gave a position already
+local function OtherSettle(now)
+    settledAt, settle, readings = now, settle == 1 and 2 or 1, {}
+    for _, m in ipairs(Marks()) do m.bad = 0 end
+end
+
+local function Search(now, standing)
+    if not settled and now - settledAt > 5 then OtherSettle(now); return end
+    local near = result and not result.away
     local list, numbers, seen = Recent(now)
-    if numbers < (near and 4 or 7) or seen < (near and 2 or 3) and numbers < (near and 8 or 12) then return end
-    local wide = near and (stood and 1 or 3 + 8 * age) or 700
-    local high = near and (stood and 1 or 2 + 4 * age) or 1000
+    if numbers < (near and 3 or 7) or not near and seen < (homes[1][5] and 2 or 3) and numbers < 12 then return end
+    local wide = near and math.max(1, result.wide) or 700
+    local high = near and math.max(1, result.high) or 1000
+    local floor, off
+    if near then floor, off = Ground(result.x, result.y) end
+    if floor and off < high then high = off else floor = nil end
     local move = standing and 100 or 1e-3
-    local hold = { (NOISE / wide) ^ 2, (NOISE / wide) ^ 2, (NOISE / high) ^ 2, 0, 0.05, move, move, 1e-2, 1e-2 }
     for _ = 1, 3 do
         local k = try % 16
         local home = homes[math.floor(try / 16) % #homes + 1]
-        if near then home = { result.x, result.y, result.z } end
+        if near then home = { result.x, result.y, floor or result.z } end
         try = try + 1
+        if not near then wide, high = home[4] or 700, home[5] or 1000 end
+        local hold = { (NOISE / wide) ^ 2, (NOISE / wide) ^ 2, (NOISE / high) ^ 2, 0, 0.05, move, move, 1e-2, 1e-2 }
         local start = { home[1], home[2], home[3], (k % 8) * pi / 4, k < 8 and -0.25 or 0.05, 0, 0, 0, 0 }
+        if near and result.camera then start[4] = result.camera + (k + 1 - k % 2) / 2 * (k % 2 * 2 - 1) * pi / 8 end
         local p, cost, A = Fit(start, 5, list, now, 12, hold)
         if cost < 1e6 then p, cost, A = Fit(p, 9, list, now, 8, hold, home) end
         if cost < 100 * numbers then p, cost, A = Fit(p, 9, list, now, 60, hold, home) end   -- to the very bottom
@@ -563,9 +679,10 @@ local function Search(now, standing, stood)
         -- Arrows at the bottom alone can also fit a camera that looks up: only a perfect fit counts then.
         if sqrt(cost / numbers) < (seen < 2 and 0.2 or 0.8) and p[5] > -1.4 and p[5] < (seen < 2 and 0.1 or 1) and off < 3 * wide and abs(p[3] - home[3]) < 4 * high then
             local unsure = Unsure(A)
-            if unsure and unsure[1][1] + unsure[2][2] < 2500 then
+            if near and unsure and unsure[4][4] < 0.03 then result.camera = p[4] end
+            if unsure and unsure[1][1] + unsure[2][2] < math.max(2500, near and 4 * wide * wide or 0) then
                 StartFilter(p, unsure)
-                misses, tries, doubt = 0, 0, 0
+                misses, tries, doubt, settled = 0, 0, 0, true
                 return
             end
         end
@@ -578,13 +695,9 @@ local function Search(now, standing, stood)
             end
             if bestCost < 1e6 and seen > 6 then worst.bad = worst.bad + 2 end
             tries, best, bestCost = tries + 1, nil, nil
-            if near and seen >= 3 and tries >= 2 then result.seen = result.seen - 60; tries = 0 end   -- not here any more: look everywhere
+            if near and seen >= 4 and tries >= 1 then result.away = true; tries = 0 end   -- not here any more: look everywhere
             -- Never a fix: maybe this client needs one frame more to place its arrow.
-            if tries % 6 == 0 then
-                settle = settle == 1 and 2 or 1; readings = {}
-                for _, m in ipairs(Marks()) do m.bad = 0 end
-                return
-            end
+            if tries % 6 == 0 then OtherSettle(now); return end
         end
     end
 end
@@ -627,26 +740,45 @@ local function Step(now)
     if rest then
         if x and where == "seen" and standing ~= false and abs(x - rest.x) < 0.6 and abs(y - rest.y) < 0.6 then
             goodAt, lastStep = now, now
-            result.time, result.seen = now, now
+            result.time = now
             return
         end
         rest, calm = nil, 0
     end
-    if pose then Predict(math.min(now - (lastStep or now), 0.25), speed) end
+    local dt = math.min(now - (lastStep or now), 0.25)
     lastStep = now
+    local pace = speed or (Ask(IsPlayerMoving) and 7 or 0)
+    local way, loose = Way(pose and pose[4] or result and result.camera, dt)
+    if pose then Predict(dt, speed); Steer(dt, pace, way, loose or 1) end
+    if result and now - result.time > 0.3 and pace > 0 then
+        -- Not measured right now: go along with the steps.
+        local d = pace * dt
+        if way then result.x, result.y = result.x + d * cos(way), result.y + d * sin(way) end
+        result.wide, result.high = result.wide + d * (way and loose or 1), result.high + d * 0.3
+    end
     local m = current
     m.used = now
     if x and x == lastX and y == lastY and not pose then x = nil end   -- the arrow has not moved to this marker yet
     lastX, lastY = x or lastX, y or lastY
     if x then m.blank = 0 else m.blank = (m.blank or 0) + 1 end
-    if x and (where == "seen" or slid and slide) then
+    local a, b, c
+    local side = x and where == "edge" and not slid
+    if side then
+        if pose and law ~= 0 and now - goodAt < 0.1 and P[1][1] + P[2][2] < 50 and P[4][4] + P[5][5] < 1e-3 then
+            local u, v, ahead = Project(pose, m, Zoom())
+            if ahead > 30 and not law then LearnLaw(x, y, u, v) end
+        end
+        if law then a, b, c = BorderLine(law, x, y) end
+        if not a then side = false end
+    end
+    if x and (where == "seen" or side or slid and slide) then
         m.hit = now
         if where == "seen" or lastBehind ~= false or not lastHit or now - lastHit.hit > 1.5 then lastHit, lastBehind = m, where ~= "seen" end
     elseif not pose and m == lastHit then lastHit = nil end
-    if x and (where == "seen" or slid) then
+    if x and (where == "seen" or slid or side) then
         if #readings > 90 then table.remove(readings, 1) end
         local r = { m = m, u = x, v = y, time = now, zoom = Zoom() }
-        if where == "seen" then m.seen = now else r.back = true end
+        if where == "seen" then m.seen = now elseif side then r.a, r.b, r.c = a, b, c else r.back = true end
         if r.back and not slide then
             if pose and now - goodAt < 0.1 then
                 local _, _, ahead, right = Project(pose, m, r.zoom)
@@ -655,7 +787,7 @@ local function Step(now)
         elseif pose then
             readings[#readings + 1] = r
             local good, surprised = Use(r)
-            if not r.back then doubt = doubt + (((surprised or not good) and 1 or 0) - doubt) * 0.06 end
+            if not (r.back or r.a) then doubt = doubt + (((surprised or not good) and 1 or 0) - doubt) * 0.06 end
             if good then
                 goodAt, misses, m.bad = now, math.max(0, misses - 1), 0
                 calm = not surprised and standing and calm + 1 or 0
@@ -671,16 +803,19 @@ local function Step(now)
     if pose and now - goodAt > 4 then Lose() end
     -- Nothing in front of us to hold the tilt, and it says that the camera looks up: it slipped.
     if pose and pose[5] > 0.15 and select(3, Recent(now)) == 0 then Lose() end
-    -- Who has not moved is still there, wherever the camera looks. Not forever: an elevator moves those who stand.
-    if standing then stoodFrom = stoodFrom or now else stoodFrom = nil end
-    local stood = result and stoodFrom and stoodFrom <= result.seen and now - result.seen < 30
-    if stood then result.time = now end
-    if pose then Check(now, standing) else Search(now, standing, stood) end
+    if pose and select(3, Recent(now)) < 3 then
+        -- Few arrows in front: how high the floor is helps.
+        local floor, off = Ground(pose[1], pose[2])
+        if floor then line[3] = 1; Learn(line, 3, 3, floor - pose[3], off * off * 0.5 / math.max(dt, 0.005), 1e9); line[3] = nil end
+    end
+    if pose then Check(now, standing) else Search(now, standing) end
     if pose then
         local sure = P[1][1] + P[2][2]
-        if sure < 250 and now - goodAt < 0.3 and doubt < 0.6 then
+        if now - goodAt < 0.3 and doubt < 0.6 and (sure < 250 or result and not result.away and sure < 4 * result.wide ^ 2) then
             result = result or {}
-            result.x, result.y, result.z, result.time, result.seen = pose[1], pose[2], pose[3], now, now
+            result.x, result.y, result.z, result.camera, result.away = pose[1], pose[2], pose[3], pose[4], nil
+            result.wide, result.high = sqrt(sure / 2), sqrt(P[3][3])
+            if sure < 250 then result.time, result.found = now, true end
         end
         if sure < 0.25 and calm > 90 and where == "seen" then
             -- Everything agrees and nothing moves: watch this one arrow only.
@@ -703,17 +838,21 @@ function Live.Available()
         and type(C_Navigation.HasValidScreenPosition) == "function" and type(C_Navigation.WasClampedToScreen) == "function"
 end
 
--- x, y: the middle of the dungeon, when it is known; then the middle of every part that is far from it.
-function Live.Start(x, y, ...)
+-- list: places { x, y, z, wide, high } (the last three may be missing) to start looking, such as the middle of the dungeon. from: { x, y, z, wide, high }, where we should be now (the
+-- entrance, or where we were a moment ago) and how far off that may be, nil when it is not known; a sixth value: only a guess, look everywhere. floor: see Ground.
+function Live.Start(list, from, floor)
     if running or not Live.Available() or not ReadLens() then return end
-    running, result = true, nil
-    homes = { { x or 0, y or 0, 100 } }
-    for i = 1, select("#", ...), 2 do homes[#homes + 1] = { (select(i, ...)), (select(i + 1, ...)), 100 } end
-    try, tries, best, bestCost = 0, 0, nil, nil
+    running, result, body = true, nil, nil
+    homes, ground = {}, floor
+    for i, at in ipairs(list or {}) do homes[i] = { at[1], at[2], at[3] or 100, at[4] and math.min(700, math.max(150, at[4])), at[5] } end
+    if #homes == 0 then homes[1] = { 0, 0, 100 } end
+    if from then result = { x = from[1], y = from[2], z = from[3] or 0, wide = from[4] or 25, high = from[5] or (from[3] and 20 or 400), time = -1e9, away = from[6] } end
+    try, tries, best, bestCost, settledAt, settled = 0, 0, nil, nil, GetTime(), false
     for _, m in ipairs(Marks()) do m.used, m.seen, m.hit, m.bad = m.poi and -1e8 or -1e9, -1e9, -1e9, 0 end
     lastHit = nil
     Lose()
     LoadSlide()
+    LoadLaw()
     Remember()
     driver:Show()
 end
@@ -726,10 +865,11 @@ function Live.Stop()
     PutBack()
 end
 
--- Feet of the player in the coordinates of the instance, and whether that is old. nil: not known (yet).
+-- Feet of the player in the coordinates of the instance, whether that is only reckoned from our steps, how many yards it may be
+-- off, and whether it was ever measured here. nil: not known.
 function Live.Get()
     if not result then return end
-    return result.x, result.y, result.z, GetTime() - result.time > STALE
+    return result.x, result.y, result.z, result.away or GetTime() - result.time > STALE and result.wide > 2 or false, result.wide, result.found
 end
 
 function Live.Running() return running end
