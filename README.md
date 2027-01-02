@@ -143,7 +143,9 @@ Cât timp ești în dungeon, săgeata jocului spre un quest nu se vede.
 
 ### Dungeonurile noi
 
-Dungeonurile apărute în Forever și Scholomance nu au o hartă proprie în joc. Planurile lor sunt făcute din bucăți de minimap, iar locul fiecărei bucăți în lume l-am luat din fișierele jocului. Punctul apare singur, ca în celelalte. Excepție: The Underbelly (Dalaran), care nu are imagine.
+Dungeonurile apărute în Forever și Scholomance nu au o hartă proprie în joc. Planurile lor sunt făcute din bucăți de minimap, iar locul fiecărei bucăți în lume l-am luat din fișierele jocului. Punctul apare singur, ca în celelalte. Planul pentru The Underbelly (Dalaran) e făcut la fel, iar locul bossilor pe el e aproximativ.
+
+În The Drowned City, Alcaz Prison și Dreambound Pinnacle (Hyjal Summit) sunt puține repere în jur, așa că punctul poate lipsi o vreme. Îl ajuți dacă rotești camera spre restul lumii și nu te uiți abrupt în jos.
 
 Dacă punctul e mereu deplasat pe un etaj, îl poți corecta: deschizi `M`, ții `Alt` și dai click pe plan exact unde stai. Mergi departe și mai faci o dată.
 
@@ -153,7 +155,7 @@ Dacă punctul e mereu deplasat pe un etaj, îl poți corecta: deschizi `M`, ții
 - Raidurile și battlegroundurile contează ca dungeon.
 - Când poziția nu se poate afla, vezi camera: cercul **YOU** arată mijlocul ei. Unele dungeonuri nu au camere cunoscute.
 - Grupul apare ca puncte în culoarea clasei. În dungeon îi vezi doar pe cei care au și ei addonul. Pe harta lui DungeonJournal nu e desenat.
-- Pe planurile de rezervă pozițiile bossilor sunt aproximative. Scholomance are planul, dar fără bossi. The Underbelly (Dalaran) are bossii, dar fără imagine.
+- Pe planurile de rezervă pozițiile bossilor sunt aproximative. Scholomance are planul, dar fără bossi.
 - Windows sau antivirusul te pot avertiza la prima pornire, pentru că programul nu e semnat. La **Windows protected your PC**: **More info**, apoi **Run anyway**.
 - Proiectul nu e afiliat cu Blizzard și nu e aprobat de Blizzard. Îl folosești pe riscul tău.
 

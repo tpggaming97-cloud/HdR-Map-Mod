@@ -136,22 +136,22 @@ local function PoseAt(p, n, dt)
     return at
 end
 
+local BACK = 0.25           -- how much an arrow at the bottom of the screen counts: its place is known less exactly
 local function Misfit(p, n, list, now)
     local sum = 0
     for _, r in ipairs(list) do
         local u, v, ahead, right = Project(PoseAt(p, n, r.time - now), r.m, r.zoom)
-        if r.back then sum = sum + (ahead < 0 and (lens.w / 2 + slide * Behind(right, ahead) - r.u) ^ 2 or 4e6)
+        if r.back then sum = sum + (ahead < 0 and BACK * (lens.w / 2 + slide * Behind(right, ahead) - r.u) ^ 2 or 4e6)
         elseif ahead < 1 then sum = sum + 4e6
         else sum = sum + math.min(4e6, (u - r.u) ^ 2 + (v - r.v) ^ 2) end
     end
     return sum
 end
 
--- hold: how strongly each number of the pose stays near where it starts.
+-- hold: how strongly each number of the pose stays near the middle (x, y, z), or near where it starts.
 local FREE = { 0, 0, 0, 0, 0, 1e-3, 1e-3, 1e-2, 1e-2 }
 local STILL = { 0, 0, 0, 0, 0, 100, 100, 1e-2, 1e-2 }          -- the player stands, the camera may turn
-local NEAR = { 0.05, 0.05, 0.05, 0, 0, 0.1, 0.1, 1e-2, 1e-2 }  -- we were here a moment ago
-local function Fit(start, n, list, now, rounds, hold)
+local function Fit(start, n, list, now, rounds, hold, middle)
     local p, from, damp = {}, {}, 1e-3
     hold = hold or FREE
     for i = 1, 9 do p[i] = i <= n and start[i] or 0; from[i] = i <= 5 and p[i] or 0 end
@@ -160,10 +160,12 @@ local function Fit(start, n, list, now, rounds, hold)
         for i = 1, n do c = c + hold[i] * (q[i] - from[i]) ^ 2 end
         return c
     end
+    for i = 1, middle and 3 or 0 do from[i] = middle[i] end
     local cost = Cost(p)
     local row = {}
+    local A, b
     for _ = 1, rounds do
-        local A, b = {}, {}
+        A, b = {}, {}
         for i = 1, n do
             A[i], b[i] = {}, hold[i] * (from[i] - p[i])
             for j = 1, n do A[i][j] = i == j and hold[i] or 0 end
@@ -182,9 +184,10 @@ local function Fit(start, n, list, now, rounds, hold)
             if r.back then
                 if ahead < 0 then
                     -- u = middle + slide * angle; the slope of the angle follows from the slope of right / ahead.
-                    local k = -slide / (1 + (right / ahead) ^ 2) / lens.f
+                    local w = sqrt(BACK)
+                    local k = -slide / (1 + (right / ahead) ^ 2) / lens.f * w
                     for i = 1, 5 do gu[i] = gu[i] * k end
-                    Add(gu, r.u - lens.w / 2 - slide * Behind(right, ahead), dt)
+                    Add(gu, (r.u - lens.w / 2 - slide * Behind(right, ahead)) * w, dt)
                 end
             elseif ahead >= 1 then
                 Add(gu, r.u - u, dt)
@@ -214,7 +217,7 @@ local function Fit(start, n, list, now, rounds, hold)
         end
         if not better then break end
     end
-    return p, cost
+    return p, cost, A
 end
 Live.Fit, Live.Project, Live.lens = Fit, Project, lens   -- for the tests
 
@@ -224,11 +227,32 @@ local pose, P               -- what we believe, and how sure we are (9 x 9 covar
 local N = 9
 local RATE = { [1] = 6, [2] = 7, [4] = 8, [5] = 9 }   -- where the speed of each number of the pose is
 
-local function StartFilter(p)
+-- A: how sharply the readings of the fit hold each number (its normal matrix); turned around it is how unsure we still are.
+local function Unsure(A)
+    local all = {}
+    for i = 1, N do
+        local M, e = {}, {}
+        for k = 1, N do
+            M[k], e[k] = {}, k == i and 1 or 0
+            for j = 1, k do M[k][j] = A[k][j] end
+        end
+        all[i] = SolveSymmetric(M, e, N)
+        if not all[i] then return end
+        for j = 1, N do all[i][j] = all[i][j] * NOISE ^ 2 * 3 end
+    end
+    return all
+end
+
+local function StartFilter(p, unsure)
     pose, P = {}, {}
     for i = 1, N do pose[i] = p[i] or 0 end
     local spread = { 100, 100, 100, 1e-2, 1e-2, 50, 50, 4, 4 }
-    for i = 1, N do P[i] = {} for j = 1, N do P[i][j] = i == j and spread[i] or 0 end end
+    local little = { 4, 4, 4, 1e-4, 1e-4, 50, 50, 4, 4 }
+    for i = 1, N do
+        P[i] = {}
+        for j = 1, N do P[i][j] = unsure and unsure[i][j] or 0 end
+        P[i][i] = unsure and P[i][i] + little[i] or spread[i]
+    end
 end
 
 -- A reading of any numbers of the pose: slope[i] for i = from .. to. Above limit it is not used. Returns how surprising it
@@ -427,12 +451,15 @@ local function Marks()
     if marks then return marks end
     marks = {}
     for i, m in ipairs(ns.Markers or {}) do
-        marks[i] = { id = m[1], x = m[2], y = m[3], z = m[4], poi = m[5], used = -1e9, seen = -1e9, bad = 0 }
+        marks[i] = { id = m[1], x = m[2], y = m[3], z = m[4], poi = m[5], used = -1e9, seen = -1e9, hit = -1e9, bad = 0 }
     end
     return marks
 end
 
+local homes = { { 0, 0, 100 } }  -- where to start looking: the middle of this dungeon, and of any part far from it
+local result                -- { x, y, z, time, seen = when it was measured }
 local turn = 0
+local lastHit, lastBehind  -- the marker that was read last, and whether it is behind us
 local function Next(now)
     turn = turn + 1
     local zoom = Zoom()
@@ -448,7 +475,14 @@ local function Next(now)
                 behind = ahead < 0 and abs(Behind(right, ahead)) < 1.1
                 wait = math.min(wait, 5) * (1 + 3000 / (abs(ahead) + 300))   -- near ones say more about the place
             else
-                visible = now - m.seen < 1.5
+                visible = now - m.hit < 1.5
+                if lastHit and not visible then
+                    -- Look first next to one that was in front of us, or opposite to one that was behind.
+                    local at = result or homes[1]
+                    local ax, ay, bx, by = m.x - (at.x or at[1]), m.y - (at.y or at[2]), lastHit.x - (at.x or at[1]), lastHit.y - (at.y or at[2])
+                    if lastBehind then bx, by = -bx, -by end
+                    if now - m.used > 1 and ax * bx + ay * by > 0.85 * sqrt((ax * ax + ay * ay) * (bx * bx + by * by)) then wait = math.min(wait, 1e3) * 1e7 end
+                end
             end
             if visible then
                 count = count + 1
@@ -463,7 +497,7 @@ local function Next(now)
         if back and slide and (count < 4 and turn % 2 == 0 or not seen) then pick = back
         elseif back and not slide and count >= 5 and turn % 12 == 0 then pick = back
         elseif other and count < 3 and turn % 3 == 0 then pick = other end
-    elseif other and (count < 5 and turn % 4 ~= 0 or turn % 4 == 0) then pick = other end
+    elseif other and (count < 8 and turn % 3 ~= 0 or turn % 4 == 0) then pick = other end
     return pick or current
 end
 
@@ -471,9 +505,8 @@ end
 
 local readings = {}         -- the last ones, for a first fix
 local goodAt, misses, lastX, lastY, lastStep = -1e9, 0, nil, nil, nil
-local homes = { { 0, 0, 100 } }  -- where to start looking: the middle of this dungeon, and of any part far from it
-local try, best, bestCost, tries, near = 0, nil, nil, 0, 0
-local result                -- { x, y, z, time }
+local try, best, bestCost, tries = 0, nil, nil, 0
+local stoodFrom             -- standing still since then
 local doubt = 0             -- how often the arrows surprise the filter lately, 0..1
 local calm, rest = 0, nil   -- standing still: nothing is switched until the arrow moves
 
@@ -505,51 +538,53 @@ local function Recent(now, age)
     return list, numbers, seen
 end
 
--- Looks for the first fix, a few starting directions per frame so that the game does not stutter.
-local function Search(now, standing)
-    if result and now - result.time < 10 then
-        -- Lost a moment ago, usually by a jerk of the mouse: we are still about there, only the camera looks elsewhere.
-        local list, numbers = Recent(now, 0.35)
-        if numbers >= 6 then
-            near = near % 8 + 1
-            local p, cost = Fit({ result.x, result.y, result.z, near * pi / 4, near % 2 * -0.25 }, 5, list, now, 10, NEAR)
-            if cost < 1e6 then p, cost = Fit(p, 9, list, now, 10, NEAR) end
-            if sqrt(cost / numbers) < 1 and abs(p[5]) < 1.55 then
-                StartFilter(p)
-                misses, doubt = 0, 0
-                return
-            end
-        end
-    end
+-- Looks for a fix, a few starting directions per frame so that the game does not stutter. Around where we were a moment ago, or
+-- around the middle of the dungeon: the closer that is known, the fewer arrows are enough.
+local function Search(now, standing, stood)
+    local age = result and now - result.seen
+    local near = result and (stood or age < 60)
     local list, numbers, seen = Recent(now)
-    local n = numbers >= 15 and 9 or 5
-    if numbers < (seen < 4 and 12 or 10) or seen < 2 or n == 5 and not standing then return end
+    if numbers < (near and 4 or 7) or seen < (near and 2 or 3) and numbers < (near and 8 or 12) then return end
+    local wide = near and (stood and 1 or 3 + 8 * age) or 700
+    local high = near and (stood and 1 or 2 + 4 * age) or 1000
+    local move = standing and 100 or 1e-3
+    local hold = { (NOISE / wide) ^ 2, (NOISE / wide) ^ 2, (NOISE / high) ^ 2, 0, 0.05, move, move, 1e-2, 1e-2 }
     for _ = 1, 3 do
         local k = try % 16
         local home = homes[math.floor(try / 16) % #homes + 1]
+        if near then home = { result.x, result.y, result.z } end
         try = try + 1
         local start = { home[1], home[2], home[3], (k % 8) * pi / 4, k < 8 and -0.25 or 0.05, 0, 0, 0, 0 }
-        local p, cost = Fit(start, 5, list, now, 12)
-        if n == 9 and cost < 1e6 then p, cost = Fit(p, 9, list, now, 8, standing and STILL or FREE) end
-        if cost < 100 * numbers then p, cost = Fit(p, n, list, now, 60, standing and STILL or FREE) end   -- to the very bottom
+        local p, cost, A = Fit(start, 5, list, now, 12, hold)
+        if cost < 1e6 then p, cost, A = Fit(p, 9, list, now, 8, hold, home) end
+        if cost < 100 * numbers then p, cost, A = Fit(p, 9, list, now, 60, hold, home) end   -- to the very bottom
         if not bestCost or cost < bestCost then best, bestCost = p, cost end
-        local rms = sqrt(cost / numbers)
-        if rms < 0.8 and abs(p[5]) < 1.55 and abs(p[1] - home[1]) < 4000 and abs(p[2] - home[2]) < 4000 then
-            StartFilter(p)
-            misses, tries, doubt = 0, 0, 0
-            return
-        end
-        if try % (16 * #homes) == 0 then
-            -- One marker may not be where we think: the one that fits worst is used less and less.
-            local worst, off
-            for _, r in ipairs(list) do
-                local m = Misfit(best, n, { r }, now)
-                if not off or m > off then worst, off = r.m, m end
+        local off = sqrt((p[1] - home[1]) ^ 2 + (p[2] - home[2]) ^ 2)
+        -- Arrows at the bottom alone can also fit a camera that looks up: only a perfect fit counts then.
+        if sqrt(cost / numbers) < (seen < 2 and 0.2 or 0.8) and p[5] > -1.4 and p[5] < (seen < 2 and 0.1 or 1) and off < 3 * wide and abs(p[3] - home[3]) < 4 * high then
+            local unsure = Unsure(A)
+            if unsure and unsure[1][1] + unsure[2][2] < 2500 then
+                StartFilter(p, unsure)
+                misses, tries, doubt = 0, 0, 0
+                return
             end
-            if bestCost < 1e6 and #list > 6 then worst.bad = worst.bad + 2 end
+        end
+        if try % (16 * (near and 1 or #homes)) == 0 then
+            -- One marker may not be where we think: the one that fits worst is used less and less.
+            local worst, far
+            for _, r in ipairs(list) do
+                local m = Misfit(best, 9, { r }, now)
+                if not far or m > far then worst, far = r.m, m end
+            end
+            if bestCost < 1e6 and seen > 6 then worst.bad = worst.bad + 2 end
             tries, best, bestCost = tries + 1, nil, nil
+            if near and seen >= 3 and tries >= 2 then result.seen = result.seen - 60; tries = 0 end   -- not here any more: look everywhere
             -- Never a fix: maybe this client needs one frame more to place its arrow.
-            if tries % 6 == 0 then settle = settle == 1 and 2 or 1; readings = {} return end
+            if tries % 6 == 0 then
+                settle = settle == 1 and 2 or 1; readings = {}
+                for _, m in ipairs(Marks()) do m.bad = 0 end
+                return
+            end
         end
     end
 end
@@ -592,7 +627,7 @@ local function Step(now)
     if rest then
         if x and where == "seen" and standing ~= false and abs(x - rest.x) < 0.6 and abs(y - rest.y) < 0.6 then
             goodAt, lastStep = now, now
-            result.time = now
+            result.time, result.seen = now, now
             return
         end
         rest, calm = nil, 0
@@ -604,6 +639,10 @@ local function Step(now)
     if x and x == lastX and y == lastY and not pose then x = nil end   -- the arrow has not moved to this marker yet
     lastX, lastY = x or lastX, y or lastY
     if x then m.blank = 0 else m.blank = (m.blank or 0) + 1 end
+    if x and (where == "seen" or slid and slide) then
+        m.hit = now
+        if where == "seen" or lastBehind ~= false or not lastHit or now - lastHit.hit > 1.5 then lastHit, lastBehind = m, where ~= "seen" end
+    elseif not pose and m == lastHit then lastHit = nil end
     if x and (where == "seen" or slid) then
         if #readings > 90 then table.remove(readings, 1) end
         local r = { m = m, u = x, v = y, time = now, zoom = Zoom() }
@@ -630,12 +669,18 @@ local function Step(now)
         end
     end
     if pose and now - goodAt > 4 then Lose() end
-    if pose then Check(now, standing) else Search(now, standing) end
+    -- Nothing in front of us to hold the tilt, and it says that the camera looks up: it slipped.
+    if pose and pose[5] > 0.15 and select(3, Recent(now)) == 0 then Lose() end
+    -- Who has not moved is still there, wherever the camera looks. Not forever: an elevator moves those who stand.
+    if standing then stoodFrom = stoodFrom or now else stoodFrom = nil end
+    local stood = result and stoodFrom and stoodFrom <= result.seen and now - result.seen < 30
+    if stood then result.time = now end
+    if pose then Check(now, standing) else Search(now, standing, stood) end
     if pose then
         local sure = P[1][1] + P[2][2]
-        if sure < 50 and now - goodAt < 0.3 and doubt < 0.6 then
+        if sure < 250 and now - goodAt < 0.3 and doubt < 0.6 then
             result = result or {}
-            result.x, result.y, result.z, result.time = pose[1], pose[2], pose[3], now
+            result.x, result.y, result.z, result.time, result.seen = pose[1], pose[2], pose[3], now, now
         end
         if sure < 0.25 and calm > 90 and where == "seen" then
             -- Everything agrees and nothing moves: watch this one arrow only.
@@ -665,7 +710,8 @@ function Live.Start(x, y, ...)
     homes = { { x or 0, y or 0, 100 } }
     for i = 1, select("#", ...), 2 do homes[#homes + 1] = { (select(i, ...)), (select(i + 1, ...)), 100 } end
     try, tries, best, bestCost = 0, 0, nil, nil
-    for _, m in ipairs(Marks()) do m.used, m.seen, m.bad = m.poi and -1e8 or -1e9, -1e9, 0 end
+    for _, m in ipairs(Marks()) do m.used, m.seen, m.hit, m.bad = m.poi and -1e8 or -1e9, -1e9, -1e9, 0 end
+    lastHit = nil
     Lose()
     LoadSlide()
     Remember()

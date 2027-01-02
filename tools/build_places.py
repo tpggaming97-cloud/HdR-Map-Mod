@@ -46,12 +46,43 @@ def solve(a, b):
             if k != i: q = m[k][i] / m[i][i]; m[k] = [x - q * y for x, y in zip(m[k], m[i])]
     return [m[i][n] / m[i][i] for i in range(n)]
 
-boxes, models, small = {}, {}, {}
+# A floor that has no plan: The Underbelly. Its plan is put together here from the parts of the city's model that are the sewers.
+# top: the streets run right above the sewers, so a room counts only up to here (height in the model).
+# Bosses and door: their places in the model, x and y. The source gives them on a map that is not in the game, about 35 yards off.
+EXTRA = { (2959, 2): dict(wmo=18950, groups=(60, 61, 62, 63, 64, 65, 77), top=-11, tint=0.75, bosses=[(-14, -32), (137, -17)], doors=[(-233, 44)]) }
+
+def around(p, x, y):   # a place in the model: yards to the east and south from the corner of the world
+    c, e = math.cos(p['turn']), math.sin(p['turn'])
+    return p['east'] + c * y + e * x - ZERO, p['south'] - e * y + c * x - ZERO
+def build(extra, p):
+    spots = [around(p, x, y) for g in extra['groups'] for b in [p['groups'][g]] for x in (b[0], b[3]) for y in (b[1], b[4])]
+    (e0, e1), (s0, s1) = ((min(v), max(v)) for v in zip(*spots))
+    k = min((W - 60) / (e1 - e0), (H - 90) / (s1 - s0))
+    cu, cv = (W - k * (e0 + e1)) / 2, (H - k * (s0 + s1)) / 2
+    at = lambda x, y: (lambda q: (k * q[0] + cu, k * q[1] + cv))(around(p, x, y))
+    pieces = []
+    for g in sorted(extra['groups'], key=lambda g: p['groups'][g][2]):
+        b = p['groups'][g]
+        for f, r in sorted(parts.items()):
+            x, y = b[0] + int(r['BlockX']) * 128, b[1] + int(r['BlockY']) * 128
+            # Pictures beyond the room are left over from an older model.
+            if int(r['WMOID']) != extra['wmo'] or int(r['GroupNum']) != g or x > b[3] or y > b[4]: continue
+            us, vs = zip(*(at(x + i * 128, y + j * 128) for i in (0, 1) for j in (0, 1)))
+            left, top, right, low = min(us), min(vs), max(us), max(vs)
+            (u0, v0), (ux, vx), (uy, vy) = at(x, y), at(x + 128, y), at(x, y + 128)
+            d = (ux - u0) * (vy - v0) - (uy - u0) * (vx - v0)
+            tex = []
+            for u, v in ((left, top), (left, low), (right, top), (right, low)):
+                tex += [((u - u0) * (vy - v0) - (uy - u0) * (v - v0)) / d, 1 - ((ux - u0) * (v - v0) - (u - u0) * (vx - v0)) / d]
+            pieces.append((f, [left, top, right - left, low - top] + tex))
+    return pieces, [at(*q) for q in extra['bosses']], [(u / W, v / H) for u, v in (at(*q) for q in extra['doors'])]
+
+boxes, models, small, made = {}, {}, {}, {}
 for iid in NEW:
     maid = dict(chunks(get(int(maps[iid]['WdtFileDataID']))))['MAID']
     files = {(n % 64, n // 64): struct.unpack_from('<8I', maid, n * 32) for n in range(4096)}
     tile = {f[7]: at for at, f in files.items() if f[7]}
-    need = {int(parts[f]['WMOID']) for page in plans[iid] for f, _ in page if f in parts}
+    need = {int(parts[f]['WMOID']) for page in plans[iid] for f, _ in page if f in parts} | {x['wmo'] for (i, _), x in EXTRA.items() if i == iid}
     place = {}
     if need:
         stand = {}
@@ -69,6 +100,10 @@ for iid in NEW:
                 place[wmo] = dict(east=f[2], up=f[3], south=f[4], turn=math.radians(f[6]),
                                   groups=[struct.unpack_from('<6f', c['MOGI'], o + 4) for o in range(0, len(c['MOGI']), 32)])
         assert set(place) == need, (iid, need)
+    for (i, page), x in EXTRA.items():
+        if i == iid:
+            made[i, page] = build(x, place[x['wmo']]); plans[i][page - 1] = made[i, page][0]
+            for g in x['groups']: b = place[x['wmo']]['groups'][g]; place[x['wmo']]['groups'][g] = (*b[:5], min(b[5], x['top']))
     used = {}
     for page, pieces in enumerate(plans[iid], 1):
         if not pieces: continue
@@ -111,6 +146,14 @@ for iid, list in models.items():
         out.append('\t\t} },')
     out.append('\t},')
 out += ['}', 'for iid, list in pairs(buildings) do ns.Dungeons[iid].buildings = list end', '',
+        '-- Floors without a plan in Dungeons.lua: the plan, as there.', 'local function Plan(page, tint, bosses, doors, pieces)',
+        '\tpage.noart, page.tint, page.doors, page.pieces = nil, tint, doors, pieces',
+        '\tfor i, b in ipairs(page.bosses) do b[2], b[3], b[5], b[6] = bosses[i][1], bosses[i][2], bosses[i][1], bosses[i][2] + 21 end', 'end']
+for (iid, page), (pieces, bosses, doors) in made.items():
+    spots = lambda l, n: '{ ' + ', '.join('{ ' + ', '.join(f'{v:.{n}f}' for v in q) + ' }' for q in l) + ' }'
+    out.append(f'Plan(ns.Dungeons[{iid}].pages[{page}], {EXTRA[iid, page]["tint"]}, {spots(bosses, 1)}, {spots(doors, 4)}, {{')
+    out += [f'\t{{ {f}, ' + ', '.join(f'{x:.4f}' for x in v) + ' },' for f, v in pieces] + ['})']
+out += ['',
         '-- Pictures smaller than 256 x 256 show fewer yards, but the plan gives every picture the same room: they were stretched.',
         '-- { width, height }; the picture belongs in the lower left corner.', 'local small = {']
 out += [f'\t[{f}] = {{ {w}, {h} }},' for f, (w, h) in small.items()]
