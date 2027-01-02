@@ -694,6 +694,8 @@ namespace MinimapMonitor2
         public bool Mini;                    // LiveRect spune unde e minimapul, ca sa cautam locul pe plan dupa el
         public double MiniPart;              // raza minimapului fata de inaltimea planului
         public Rectangle MiniRect;
+        public int Dungeon, Floor;           // un etaj al dungeon-ului, pe rand, cu inaltimea lui si a etajului de acum, in iarzi
+        public double FloorHeight, OwnHeight;
         public int[] Class = new int[4];     // grupul: 0 = nu se vede, altfel ID-ul clasei
         public double[] PX = new double[4], PY = new double[4];
         int[] w; int pos;
@@ -706,6 +708,13 @@ namespace MinimapMonitor2
         }
 
         public static string KeyOf(bool instance, int map, int page) { return instance ? "i" + map + "-" + page : "m" + map; }
+        // Numarul sub care e pastrat planul cu pozitie exacta al unui etaj, ca PlanId din addon (FNV-1a).
+        public static int PlanId(int dungeon, int page)
+        {
+            uint h = 2166136261;
+            foreach (char c in "plan|" + dungeon + "|" + page) { h ^= c; h = (uint)((ulong)h * 16777619 & 0xFFFFFFFF); }
+            return 32768 + (int)(h % 32767);
+        }
         public string ShownKey { get { return KeyOf(ShownInstance, Shown, ShownPage); } }
 
         public static Link Read(Bitmap b)
@@ -738,7 +747,9 @@ namespace MinimapMonitor2
             for (int i = 0; i < 4; i++) { l.Class[i] = l.Get(4); l.PX[i] = l.Get(16) / 65535.0; l.PY[i] = l.Get(16) / 65535.0; }
             int lx = l.Get(13), ly = l.Get(13), lw = l.Get(13), lh = l.Get(13);
             l.LiveRect = new Rectangle(lx, ly, lw, lh);
-            if (l.Get(4) == 1)
+            int kind = l.Get(4);
+            if (kind == 3 && !l.Capture) { l.Dungeon = x; l.Floor = y; l.FloorHeight = ww / 2.0; l.OwnHeight = hh / 2.0; }
+            if (kind == 1 || kind == 3)
             {
                 l.Mini = true; l.MiniPart = lw / 2000.0; l.MiniRect = new Rectangle(lx - lh / 2, ly - lh / 2, lh, lh);
                 l.LiveRect = Rectangle.Empty;
@@ -811,9 +822,37 @@ namespace MinimapMonitor2
             return o;
         }
 
-        Pic plan;
-        readonly Dictionary<int, Pic> plans = new Dictionary<int, Pic>();   // planul la marimile folosite, dupa inaltime
-        public void SetPlan(Bitmap b) { plan = FromBitmap(b); Darken(plan); plans.Clear(); ratio = 0; miss = 0; }
+        // Un desen al etajului, si la marimile folosite, dupa inaltime.
+        class Layer { public Pic plan; public int kind; public readonly Dictionary<int, Pic> plans = new Dictionary<int, Pic>(); }
+        Layer[] layers = new Layer[0];
+        Layer on;                                // desenul in care cautam
+        int at;                                  // desenul pe care ne-am gasit ultima data
+        // side: cate desene sunt pe un rand al imaginii. Dungeonurile vechi au pe plan o harta desenata, deci addonul arata separat ce se
+        // vede pe minimap acolo: la cateva inaltimi, unul langa altul (1, 4 sau 9).
+        public void SetPlan(Bitmap b, int side)
+        {
+            List<Layer> all = new List<Layer>();
+            Pic whole = FromBitmap(b);
+            for (int i = 0; i < side * side; i++)
+            {
+                double w = (double)b.Width / side, h = (double)b.Height / side, x = w * (i % side), y = h * (i / side);
+                Layer l = new Layer();
+                l.plan = side == 1 ? whole : Shrink(whole, x, y, x + w, y + h, (int)w, (int)h);
+                if (side > 1 && Flat(l.plan)) continue;
+                Darken(l.plan); all.Add(l);
+                int dark = 0;
+                for (int n = 0; n < l.plan.c.Length; n += 3) if (l.plan.c[n] + l.plan.c[n + 1] + l.plan.c[n + 2] < 30) dark++;
+                l.kind = dark * 3 < l.plan.c.Length * 0.2 ? 0 : 1;
+            }
+            layers = all.ToArray(); on = layers.Length > 0 ? layers[0] : null; at = 0; ratio = 0; miss = 0;
+        }
+
+        // Un loc gol din imagine.
+        static bool Flat(Pic p)
+        {
+            for (int n = 0; n < p.w * p.h; n += 37) for (int z = 0; z < 3; z++) if (Math.Abs(p.c[n * 3 + z] - p.c[z]) > 12) return false;
+            return true;
+        }
 
         // In cladiri minimapul e negru in jurul camerelor; pe planurile lor acolo e o culoare uniforma.
         static void Darken(Pic p)
@@ -837,6 +876,8 @@ namespace MinimapMonitor2
         // Planul cu h pixeli pe inaltime si o margine neagra, ca jucatorul poate sta la marginea lui.
         Pic Plan(int h, int pad, out int wide)
         {
+            Pic plan = on.plan;
+            Dictionary<int, Pic> plans = on.plans;
             wide = (int)Math.Round((double)plan.w / plan.h * h);
             Pic p;
             int key = h * 1000 + pad;
@@ -850,7 +891,7 @@ namespace MinimapMonitor2
         }
 
         // Ce nu e harta: marginea rotunda, sageata din mijloc, punctele colorate (mobi, grup), butonul de zi si noapte.
-        static Pic Clean(Pic m)
+        Pic Clean(Pic m)
         {
             double r = m.w / 2.0;
             bool[] dot = new bool[m.w * m.h], white = new bool[m.w * m.h];
@@ -872,6 +913,11 @@ namespace MinimapMonitor2
                     if (dot[n] && useDots || white[n] && useWhites)
                         for (int j = Math.Max(0, y - g); j <= Math.Min(m.h - 1, y + g); j++)
                             for (int i = Math.Max(0, x - g); i <= Math.Min(m.w - 1, x + g); i++) m.k[j * m.w + i] = 0;
+            int lit = 0, seen = 0, none = 0;
+            for (int n = 0; n < m.w * m.h; n++)
+                if (m.k[n] > 0) { seen++; if (Math.Max(m.c[n * 3], Math.Max(m.c[n * 3 + 1], m.c[n * 3 + 2])) > 34) lit++; else if (Math.Max(m.c[n * 3], Math.Max(m.c[n * 3 + 1], m.c[n * 3 + 2])) < 16) none++; }
+            black = seen == 0 ? 1 : (double)none / seen;
+            filled = seen == 0 ? 0 : (double)lit / seen;
             return m;
         }
 
@@ -963,7 +1009,7 @@ namespace MinimapMonitor2
                         int nx = pad + (int)(near.X * wide), ny = pad + (int)(near.Y * h), d = Math.Max(6, (int)(ri * 0.12));
                         tops = Best(s, p, Math.Max(pad, nx - d), Math.Max(pad, ny - d), Math.Min(pad + wide - 1, nx + d), Math.Min(pad + h - 1, ny + d), 2, 0, 1);
                     }
-                    else tops = Best(s, p, pad, pad, pad + wide - 1, pad + h - 1, 1, Math.Max(3, ri / 8), 6);
+                    else tops = Best(s, p, pad, pad, pad + wide - 1, pad + h - 1, 1, Math.Max(3, ri / 3), 6);
                     for (int i = 0; near != null && i < tops.Count; i++) tops[i] = Around(s, p, tops[i].x, tops[i].y, 1, pad, wide, h);
                 }
                 else
@@ -1007,26 +1053,81 @@ namespace MinimapMonitor2
         // Jocul poate arata alta raza decat spune (in cladiri alta decat afara): cand nu se potriveste, se incearca pe rand.
         static readonly double[] Ratios = { 1, 0.643, 1.556, 0.97, 1.03, 0.94, 1.06, 0.8, 1.25 };
         double ratio; int miss;
+        double filled, black;                    // cat din minimap nu e negru; cat e negru de tot
+        // Raportul confirmat de o potrivire sigura, afara (0) si in cladiri (1); acelasi peste tot.
+        static readonly double[] sure = new double[2];
         public double Ratio { get { return ratio; } }
 
         public Spot Find(Bitmap picture, double part, Spot near)
         {
-            if (plan == null || part <= 0.005 || part > 20) return null;
+            if (layers.Length == 0 || part <= 0.005 || part > 20) return null;
             Pic mini = Clean(FromBitmap(picture));
+            System.Diagnostics.Stopwatch time = System.Diagnostics.Stopwatch.StartNew();
             if (ratio > 0)
             {
-                Spot o = Search(mini, part * ratio, near);
-                if (near != null && (o == null || o.Score < 0.8)) o = Search(mini, part * ratio, null);
-                if (Good(o, near)) { miss = 0; return o; }
-                if (++miss < 8) return null;
+                Spot best = null; int which = at;
+                // Langa locul de adineauri, intai pe acelasi desen: urcand o scara, se potriveste alt desen al etajului.
+                for (int i = 0; near != null && i < layers.Length; i++)
+                {
+                    int k = (at + i) % layers.Length;
+                    on = layers[k];
+                    Spot o = Search(mini, part * ratio, near);
+                    if (o != null && (best == null || o.Score > best.Score)) { best = o; which = k; }
+                    if (best != null && best.Score > 0.85) break;
+                }
+                on = layers[which];
+                if (Good(best, near, ratio)) { at = which; miss = 0; return best; }
+                // Oriunde pe etaj, cat incape in jumatate de secunda; data viitoare de unde am ramas.
+                for (int i = 0; i < layers.Length && (i == 0 || time.ElapsedMilliseconds < 500); i++)
+                {
+                    int k = (at + miss++) % layers.Length;
+                    on = layers[k];
+                    Spot o = Search(mini, part * ratio, null);
+                    if (Good(o, null, ratio)) { at = k; miss = 0; return o; }
+                }
+                if (miss < 8 || miss < 2 * layers.Length) return null;
                 ratio = 0; miss = 0;
             }
-            // Marimea inca necunoscuta: cate una pe rand, ca sa nu tina mult.
-            double q = Ratios[miss++ % Ratios.Length];
+            // Marimea inca necunoscuta: intai cele doua obisnuite, apoi cate una din rest, unde cerem o potrivire sigura.
+            if (miss % 8 == 0) { miss++; return Sweep(mini, part); }
+            int n = miss - 1 - miss / 8; miss++;
+            on = layers[n % layers.Length];
+            double q = Ratios[2 + n / layers.Length % (Ratios.Length - 2)];
             Spot s = Search(mini, part * q, null);
-            if (!Good(s, null)) return null;
+            return s != null && s.Score > 0.85 && Good(s, null, q) ? Settle(mini, part, s, n % layers.Length, q) : null;
+        }
+
+        // Tot etajul dintr-o data, doar cu marimile obisnuite.
+        public Spot Sweep(Bitmap picture, double part)
+        {
+            return layers.Length == 0 || part <= 0.005 || part > 20 ? null : Sweep(Clean(FromBitmap(picture)), part);
+        }
+
+        Spot Sweep(Pic mini, double part)
+        {
+            Spot best = null; int which = 0; double size = 0, other = 0;
+            for (int i = 0; i < layers.Length * 2 && (best == null || best.Score < 0.85); i++)
+            {
+                on = layers[i % layers.Length];
+                double q = Ratios[i / layers.Length];
+                Spot s = Search(mini, part * q, null);
+                if (s == null) continue;
+                Spot less = best == null || s.Score > best.Score ? best : s, more = less == s ? best : s;
+                // Alt loc la fel de bun, pe alt desen sau la alta marime, face potrivirea nesigura.
+                if (less != null && Math.Abs(less.X - more.X) + Math.Abs(less.Y - more.Y) > 0.05) other = Math.Max(other, less.Score);
+                if (more == s) { best = s; which = i % layers.Length; size = q; }
+            }
+            if (best == null) return null;
+            best.Second = Math.Max(best.Second, Math.Min(other, best.Score));
+            on = layers[which];
+            return Good(best, null, size) ? Settle(mini, part, best, which, size) : null;
+        }
+
+        Spot Settle(Pic mini, double part, Spot s, int k, double q)
+        {
+            on = layers[k];
             double best = s.Score;
-            ratio = q;
+            ratio = q; at = k;
             for (int i = -3; i <= 3; i++)
             {
                 double v = q * (1 + 0.01 * i);
@@ -1037,51 +1138,84 @@ namespace MinimapMonitor2
             return s;
         }
 
-        static bool Good(Spot s, Spot near)
+        bool Good(Spot s, Spot near, double q)
         {
-            if (s == null) return false;
+            if (s == null || filled < 0.02) return false;
             if (near != null && Math.Abs(s.X - near.X) + Math.Abs(s.Y - near.Y) < 0.1 && s.Score > 0.72) return true;
-            // Pe capturi reale: locul bun 0.84-0.98, un plan gresit cel mult 0.59 si fara diferenta fata de urmatorul loc.
-            return s.Score > 0.78 && s.Score - s.Second > 0.07 || s.Score > 0.6 && s.Score - s.Second > 0.2;
+            // Afara pamantul umple minimapul; negrul din jurul camerelor e doar in cladiri.
+            if (on.kind == 0 && black > 0.3) return false;
+            // Pe capturi reale: locul bun 0.72-0.98, un plan gresit cel mult 0.59 si fara diferenta fata de urmatorul loc.
+            bool usual = sure[on.kind] > 0 && Math.Abs(q / sure[on.kind] - 1) < 0.07;
+            // O camera mica intr-un minimap negru seamana cu multe altele.
+            if (filled < 0.12) return usual ? s.Score > 0.9 && s.Score - s.Second > 0.12 : s.Score > 0.94 && s.Score - s.Second > 0.35;
+            if (s.Score > 0.85 && s.Score - s.Second > 0.1) { sure[on.kind] = q; return true; }
+            if (!usual && sure[on.kind] > 0) return false;
+            return s.Score > 0.85 && s.Score - s.Second > 0.07 || s.Score > 0.72 && s.Score - s.Second > 0.2;
         }
     }
 
     // Locul dupa minimap: cautat pe alt fir, de cateva ori pe secunda. Intre doua cautari punctul merge cu pozitia de la addon,
-    // mutata cu cat a gresit ea ultima data.
+    // mutata cu cat a gresit ea ultima data. Daca minimapul nu se potriveste deloc pe etajul spus de addon, se cauta si pe celelalte
+    // etaje ale dungeon-ului; cand unul se potriveste, il aratam pe acela.
     public class MiniTrack
     {
-        public string Key = "";
-        readonly MiniFind finder = new MiniFind();
+        public string Key = "";                  // etajul spus de addon
+        public Func<string, KeyValuePair<Bitmap, int>> Load;   // imaginea de comparat a unui etaj si cate desene are pe rand
+        MiniFind finder = new MiniFind(), scout = new MiniFind();
+        string finderKey = "", scoutKey = "";    // ce etaj au
         readonly object gate = new object();
-        volatile bool busy;
-        bool fresh, planned;                     // rezultat nou de la fir; exista un plan
-        MiniFind.Spot found;
-        Bitmap plan;                             // plan nou, inca nefolosit de fir
-        int turn;                                // alt plan: ce cauta inca firul nu mai conteaza
+        volatile bool busy, scouting;            // cauta pe etajul pe care suntem; cauta pe altul
+        volatile bool swap;                      // cautarea pe alt etaj a reusit: de acum acela e etajul pe care cautam
+        bool fresh;                              // rezultat nou de la fir
+        MiniFind.Spot found; string foundOn;
+        int turn;                                // alt dungeon: ce cauta inca firul nu mai conteaza
         MiniFind.Spot last;
+        string over = "";                        // etajul gasit de noi, cand nu e cel spus de addon
+        int hits, next1;                         // de cate ori la rand s-a potrivit alt etaj; urmatorul etaj de incercat
+        readonly Dictionary<string, double> floors = new Dictionary<string, double>();   // etajele dungeon-ului si inaltimea lor
+        readonly Dictionary<string, int> ids = new Dictionary<string, int>(), pages = new Dictionary<string, int>();
+        double ownHeight;
+        int dungeon;
         double offX, offY, shotX, shotY;         // greseala addonului; unde credea ca suntem cand am copiat minimapul
         bool shotHad;
-        DateTime good = DateTime.MinValue, next = DateTime.MinValue;
+        DateTime good = DateTime.MinValue, next = DateTime.MinValue, since = DateTime.MinValue, back = DateTime.MinValue;
 
-        public void SetPlan(Bitmap b)
-        {
-            lock (gate) { if (plan != null) plan.Dispose(); plan = b; turn++; fresh = false; }
-            planned = b != null; last = null; good = DateTime.MinValue; offX = offY = 0;
-        }
+        bool reload;                             // imaginea unui etaj s-a schimbat
+        public void Changed() { reload = true; }
+        // Fisierul planului unui etaj care nu a fost inca fotografiat cu pozitie exacta: poza pe camere, cu acelasi desen.
+        public string RoomKey(string key) { int p; return pages.TryGetValue(key, out p) ? Link.KeyOf(true, dungeon, p) : null; }
+
+        void Forget() { last = null; good = DateTime.MinValue; since = DateTime.UtcNow; offX = offY = 0; over = ""; lock (gate) { turn++; fresh = false; } }
 
         // Corecteaza l dupa minimap si, daca se poate acum, porneste urmatoarea cautare.
-        public void Update(Link l, bool visible, Func<Rectangle, Bitmap> grab)
+        public void Update(Link l, string key, bool visible, Func<Rectangle, Bitmap> grab)
         {
-            if (Key == "" || !planned) return;
-            MiniFind.Spot got = null;
-            lock (gate) { if (fresh) { got = found; fresh = false; } }
+            if (key == "") { if (Key != "") { Key = ""; Forget(); } return; }
+            if (l.Dungeon != 0)
+            {
+                if (l.Dungeon != dungeon) { dungeon = l.Dungeon; floors.Clear(); ids.Clear(); pages.Clear(); Forget(); }
+                int id = Link.PlanId(dungeon, l.Floor);
+                string k = Link.KeyOf(true, id, 31);
+                floors[k] = l.FloorHeight; ids[k] = id; pages[k] = l.Floor; ownHeight = l.OwnHeight;
+            }
+            if (Key != key)
+            {
+                // Addonul spune alt etaj. Daca noi eram pe altul decat el, ramanem acolo pana se potriveste al lui.
+                Key = key; back = DateTime.MinValue;
+                if (over == key) { over = ""; offX = offY = 0; shotHad = false; }
+                else if (over == "") Forget();
+            }
+            MiniFind.Spot got = null; string on = null;
+            lock (gate) { if (fresh) { got = found; on = foundOn; fresh = false; } }
             double x = l.X, y = l.Y;
             bool had = l.HasPos;
             if (got != null)
             {
-                bool first = last == null;
+                string now = on == Key ? "" : on;
+                bool first = last == null || now != over;
+                if (now != over) { over = now; offX = offY = 0; }
                 last = got; good = DateTime.UtcNow;
-                if (shotHad)
+                if (shotHad && over == "")
                 {
                     double ex = got.X - shotX, ey = got.Y - shotY;
                     double k = first || Math.Abs(ex - offX) + Math.Abs(ey - offY) > 0.02 ? 1 : 0.5;
@@ -1089,7 +1223,13 @@ namespace MinimapMonitor2
                 }
             }
             double age = (DateTime.UtcNow - good).TotalSeconds;
-            if (last != null && age < 60)
+            if (over != "" && (age > 4 || !ids.ContainsKey(over))) Forget();
+            if (over != "" && last != null)
+            {
+                l.Map = ids[over]; l.X = last.X; l.Y = last.Y; l.HasPos = true; l.Stale = age > 1.2;
+                Array.Clear(l.Class, 0, l.Class.Length);   // locurile grupului sunt pe etajul addonului
+            }
+            else if (last != null && age < 60)
             {
                 // Fara pozitie de la addon, sau daca a sarit in alt loc de la ultima copie: locul de pe minimap, pana la urmatoarea cautare.
                 bool jumped = !had || !shotHad || Math.Abs(x - shotX) + Math.Abs(y - shotY) > 0.06;
@@ -1100,29 +1240,79 @@ namespace MinimapMonitor2
                     if (age < 1.2) l.Stale = false;
                 }
             }
+            if (swap && !busy)
+            {
+                MiniFind f = finder; finder = scout; scout = f;
+                string k = finderKey; finderKey = scoutKey; scoutKey = k;
+                swap = false;
+            }
             if (!visible || l.MiniRect.Width < 50 || l.MiniRect.Width > 1200 || DateTime.UtcNow < next || busy) return;
             lock (gate) if (fresh) return;
+            if (reload && !scouting) { reload = false; finderKey = scoutKey = ""; }
             Bitmap shot = grab(l.MiniRect);
             if (shot == null) return;
             shotX = x; shotY = y; shotHad = had;
             busy = true;
-            next = DateTime.UtcNow.AddMilliseconds(age < 1.2 ? 120 : 400);
+            // Cat nu ne gasim, tot mai rar: o cautare pe tot etajul costa mult mai mult.
+            next = DateTime.UtcNow.AddMilliseconds(age < 1.2 ? 120 : Math.Min(3000, 400 + 60 * Math.Min(age, (DateTime.UtcNow - since).TotalSeconds)));
             MiniFind.Spot near = age < 3 ? last : null;
-            double part = l.MiniPart;
+            string here = over != "" ? over : Key, other = "";
+            double part = l.MiniPart, high, partHere = part, partOther = part;
+            // Alt etaj: cand pe asta nu ne gasim de cateva secunde, sau, cand aratam altul decat addonul, din cand in cand al lui.
+            if (over != "") { if (DateTime.UtcNow > back) { other = Key; back = DateTime.UtcNow.AddSeconds(hits > 0 ? 0 : 3); } }
+            else if (age > 2.5 && (DateTime.UtcNow - since).TotalSeconds > 2.5 && floors.Count > 1 && ownHeight > 0)
+            {
+                List<string> rest = new List<string>();
+                foreach (string k in floors.Keys) if (k != Key) rest.Add(k);
+                int mine1; pages.TryGetValue(Key, out mine1);
+                rest.Sort(delegate(string a, string b) { int d = Math.Abs(pages[a] - mine1) - Math.Abs(pages[b] - mine1); return d != 0 ? d : pages[a] - pages[b]; });
+                if (rest.Count > 0) other = rest[next1 % rest.Count];
+            }
+            if (here != Key && floors.TryGetValue(here, out high) && high > 0 && ownHeight > 0) partHere = part * ownHeight / high;
+            if (other != "" && other != Key && floors.TryGetValue(other, out high) && high > 0) partOther = part * ownHeight / high;
             int mine; lock (gate) mine = turn;
+            if (other != "" && !scouting && !swap)
+            {
+                scouting = true;
+                Bitmap copy = new Bitmap(shot);
+                System.Threading.ThreadPool.QueueUserWorkItem(delegate
+                {
+                    System.Threading.Thread.CurrentThread.Priority = System.Threading.ThreadPriority.BelowNormal;   // jocul are intaietate
+                    try
+                    {
+                        Ready(scout, ref scoutKey, other);
+                        MiniFind.Spot o = scout.Sweep(copy, partOther);
+                        if (o == null) { hits = 0; next1++; }
+                        else if (++hits >= 2)
+                        {
+                            hits = 0;
+                            lock (gate) if (mine == turn) { turn++; swap = true; found = o; foundOn = other; fresh = true; }
+                        }
+                    }
+                    catch (Exception) { }
+                    finally { copy.Dispose(); System.Threading.Thread.CurrentThread.Priority = System.Threading.ThreadPriority.Normal; scouting = false; }
+                });
+            }
             System.Threading.ThreadPool.QueueUserWorkItem(delegate
             {
                 try
                 {
-                    Bitmap p;
-                    lock (gate) { p = plan; plan = null; }
-                    if (p != null) using (p) finder.SetPlan(p);
-                    MiniFind.Spot s = finder.Find(shot, part, near);
-                    lock (gate) { if (mine == turn && s != null) { found = s; fresh = true; } }
+                    Ready(finder, ref finderKey, here);
+                    MiniFind.Spot s = finder.Find(shot, partHere, near);
+                    lock (gate) { if (mine == turn && s != null) { found = s; foundOn = here; fresh = true; } }
                 }
                 catch (Exception) { }
                 finally { shot.Dispose(); busy = false; }
             });
+        }
+
+        void Ready(MiniFind f, ref string has, string key)
+        {
+            if (has == key) return;
+            KeyValuePair<Bitmap, int> b = Load(key);
+            if (b.Key == null) b = new KeyValuePair<Bitmap, int>(new Bitmap(8, 8), 1);
+            using (b.Key) f.SetPlan(b.Key, b.Value);
+            has = key;
         }
     }
 
@@ -1512,13 +1702,31 @@ namespace MinimapMonitor2
         readonly MiniTrack mini = new MiniTrack();
         void UseMini(Link l)
         {
+            if (mini.Load == null) mini.Load = MiniPicture;
             string key = l.InInstance && l.Page == 31 && l.Mini && viewPage == 0 ? Link.KeyOf(true, l.Map, l.Page) : "";
-            if (mini.Key != key) { mini.Key = key; MiniPlan(); }
-            mini.Update(l, mapKey == key && !l.Capture && new Rectangle(Point.Empty, GameSize()).Contains(l.MiniRect), Grab);
+            mini.Update(l, key, !l.Capture && new Rectangle(Point.Empty, GameSize()).Contains(l.MiniRect), Grab);
         }
 
-        // Planul de pe fereastra s-a schimbat: cautarea primeste o copie a lui.
-        void MiniPlan() { mini.SetPlan(mapImage != null && mini.Key != "" && mapKey == mini.Key ? new Bitmap(mapImage) : null); }
+        // Cu ce se compara minimapul pe un etaj: desenul facut pentru asta (dungeonurile vechi) sau chiar planul.
+        KeyValuePair<Bitmap, int> MiniPicture(string key)
+        {
+            string head = key.Substring(0, key.LastIndexOf('-'));
+            for (int side = 1; side <= 3; side++)
+            {
+                string f = Path.Combine(MapDir, head + "-" + (20 + side) + ".png");
+                if (File.Exists(f)) return new KeyValuePair<Bitmap, int>(new Bitmap(f), side);
+            }
+            string plan = PlanFile(key);
+            return new KeyValuePair<Bitmap, int>(plan == null ? null : new Bitmap(plan), 1);
+        }
+
+        string PlanFile(string key)
+        {
+            string f = Path.Combine(MapDir, key + ".png"), room = mini.RoomKey(key);
+            if (File.Exists(f)) return f;
+            if (room != null) { f = Path.Combine(MapDir, room + ".png"); if (File.Exists(f)) return f; }
+            return null;
+        }
 
         // Harta deschisa in joc e copiata o data, apoi salvata doar daca era inca deschisa dupa copiere.
         void CopyMap(Link l)
@@ -1535,6 +1743,7 @@ namespace MinimapMonitor2
                     done.Save(Path.Combine(MapDir, pendingKey + ".png"), ImageFormat.Png);
                 }
                 catch (Exception) { }
+                mini.Changed();
                 if (pendingKey == mapKey) SetMapImage(done); else done.Dispose();
                 return;
             }
@@ -1565,7 +1774,6 @@ namespace MinimapMonitor2
         {
             if (mapImage != null) mapImage.Dispose();
             mapImage = b;
-            MiniPlan();
             DropFit();
             UpdateThumb();
             Invalidate();
@@ -1576,8 +1784,8 @@ namespace MinimapMonitor2
             Bitmap b = null;
             try
             {
-                string f = Path.Combine(MapDir, mapKey + ".png");
-                if (File.Exists(f)) using (Bitmap t = new Bitmap(f)) b = new Bitmap(t);
+                string f = PlanFile(mapKey);
+                if (f != null) using (Bitmap t = new Bitmap(f)) b = new Bitmap(t);
             }
             catch (Exception) { b = null; }
             SetMapImage(b);

@@ -92,7 +92,7 @@ Poți alege comenzile din el, mărimea, distanța, câte stau pe un rând, orien
 | `/hdrmap help` | Lista comenzilor în chat |
 | `/hdrmap world` | Pornește sau oprește harta live și în open world |
 | `/hdrmap small` | Arată sau ascunde o hartă mică a dungeonului, în joc. O muți trăgând de ea |
-| `/hdrmap scan` | Salvează dintr-o dată toate planurile. Cam un minut și jumătate, într-un oraș, cu programul deschis pe **Map**. Nu e obligatoriu |
+| `/hdrmap scan` | Salvează dintr-o dată toate planurile. Cam două minute și jumătate, într-un oraș, cu programul deschis pe **Map**. Nu e obligatoriu, dar merită făcut o dată: după el, programul știe toate etajele |
 | `/hdrmap photo` | Reface pozele hărților de dungeon |
 | `/hdrmap off` / `/hdrmap on` | Oprește sau pornește addonul |
 
@@ -147,7 +147,9 @@ Dungeonurile apărute în Forever și Scholomance nu au o hartă proprie în joc
 
 Când jocul nu arată destule repere, punctul nu dispare: merge mai departe după viteza ta, direcția camerei și tastele de mers, și e desenat mai șters, ca să știi că e doar estimat. La intrare pornește de la ușa dungeonului sau de unde ai intrat data trecută. Un punct estimat poate fi greșit cu zeci de yarzi, mai ales dacă te uiți mult timp în jos.
 
-În dungeonurile noi și în Scholomance, programul se uită și la minimapul de pe ecran: îl caută pe plan și pune punctul exact acolo, pentru că ești mereu în mijlocul minimapului. Minimapul trebuie să fie vizibil în joc și opțiunea `Rotate Minimap` să fie oprită. Programul doar privește ecranul, nu citește memoria jocului.
+În toate dungeonurile, și vechi, și noi, programul se uită și la minimapul de pe ecran: îl caută pe plan și pune punctul exact acolo, pentru că ești mereu în mijlocul minimapului. Minimapul trebuie să fie vizibil în joc și opțiunea `Rotate Minimap` să fie oprită. Programul doar privește ecranul, nu citește memoria jocului.
+
+În dungeonurile vechi, harta jocului e desenată de mână și nu seamănă cu minimapul. De aceea addonul compune o a doua planșă, din imaginile de minimap ale jocului, iar programul caută pe ea. Dacă minimapul nu se potrivește cu etajul știut, programul îl caută și pe celelalte etaje și schimbă singur harta. Punctul tot poate lipsi sau poate fi doar estimat când minimapul e acoperit, întunecat sau arată o cameră foarte mică.
 
 Fără minimap, în The Drowned City, Alcaz Prison și Dreambound Pinnacle (Hyjal Summit) sunt puține repere în jur, așa că acolo punctul e estimat mai des. Îl ajuți dacă rotești camera spre restul lumii și nu te uiți abrupt în jos. În Hyjal Summit, prima dată când intri, punctul poate apărea abia după câteva secunde.
 

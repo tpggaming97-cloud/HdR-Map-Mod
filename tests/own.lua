@@ -3,9 +3,9 @@ local dir = arg[1]
 local src = assert(io.open((arg[0]:gsub("own%.lua$", "sim.lua")))):read("*a")
 -- the fake game of sim.lua, up to the first run
 local head = src:sub(1, src:find('print("hash"', 1, true) - 1)
-head = head:gsub('for _, f in ipairs%({ "Dungeons.lua", "Markers.lua", "Places.lua", "Position.lua", "HdRMap.lua" }%) do', function()
+head = head:gsub('for _, f in ipairs%({ "Dungeons.lua", "Markers.lua", "Places.lua", "Rooms.lua", "Position.lua", "HdRMap.lua" }%) do', function()
   return [[IsAltKeyDown = function() return true end; GetCursorPosition = function() return cursor[1], cursor[2] end
-for _, f in ipairs({ "Dungeons.lua", "Markers.lua", "Places.lua", "Position.lua", "HdRMap.lua" }) do]] end)
+for _, f in ipairs({ "Dungeons.lua", "Markers.lua", "Places.lua", "Rooms.lua", "Position.lua", "HdRMap.lua" }) do]] end)
 head = head:gsub("dump%(tag%) end end", "dump(tag); count = (count or 0) + 1 end end")
 local body = [[
 time, date = os.time, os.date
@@ -16,14 +16,15 @@ ns.Live.Start = function(list, from) began = { list, from }; if not on then call
 ns.Live.Stop = function() if on then calls.stop = calls.stop + 1 end on = false end
 ns.Live.Get = function() if live and on then return live[1], live[2], live[3], live.old end end; ns.Live.Status = function() return "fine" end
 assert(ns.Dungeons[36].pages[1].box, "Markers.lua gives no borders")
+ns.Dungeons[36].buildings = nil
 ns.Dungeons[36].pages[1].box, ns.Dungeons[36].pages[2].box = { 100, 200, -200, -250 }, { 0, 0, -300, -450 }
 print = (function(p) return function(...) local a = ... if type(a) == "string" and a:find("HdR Map") then said = (said or "") .. a .. "\n" end return p(...) end end)(print)
 local cover = frames.HdRMapPlan
 inst, iid, open = true, 36, false; strip.scripts.OnEvent(strip, "PLAYER_ENTERING_WORLD")
 run("A-searching", 3); assert(on, "not started in a dungeon")
 live = { -50, -25, 0 }; run("B-exact", 3)
-run("C-wait", 30); run("C-picture", 30); assert(not shown[cover], "the plan is left on the screen")
-run("D-after", 60); assert(HdRMapModDB.photos["36:1"], "no picture")
+run("C-wait", 30); run("C-picture", 45); assert(not shown[cover], "the plan is left on the screen")
+run("D-after", 60); assert(HdRMapModDB.photos["36:1"] and HdRMapModDB.photos["r36:1"], "no picture")
 live.old = true; run("E-old", 2)
 live.old = nil
 live = { -50, 190, 0 }; run("F-walked", 3)
@@ -48,10 +49,13 @@ local function find(f, name, seen)
   end
 end
 local state = assert(find(strip.scripts.OnUpdate, "state"))
-do  -- the window hears where the minimap is, only where our plan is made of minimap pictures
+do  -- the window hears where the minimap is, only where it has a picture to compare it with
   local iidWas, liveWas = iid, live
   Minimap = frames.HdRMapPlan and setmetatable({ IsVisible = function() return true end, GetZoom = function() return 0 end }, { __index = frames.HdRMapPlan })
-  iid = 36; live = { -50, -25, 0 }; run("mini-old", 2); assert(not state.mini, "minimap sent for a drawn plan")
+  local photos = HdRMapModDB.photos
+  iid = 36; live = { -50, -25, 0 }; HdRMapModDB.photos = {}; run("mini-old", 2); assert(not state.mini, "minimap sent for a drawn plan")
+  HdRMapModDB.photos = photos; run("mini-old", 2); assert(state.mini, "minimap not sent though the drawing for it was photographed")
+  assert(state.floor == nil or state.map2 == 36 and state.floorHigh == 600 and state.planHigh == 600, "wrong floor sent")
   iid = 2970; live = { -13500, 2700, 0 }; run("mini-new", 2); assert(state.mini and state.liveW == 297 and state.liveH > 50, "minimap not sent")
   live = nil; run("mini-lost", 2); assert(state.mini and not state.hasPos, "minimap not sent without a position")
   Minimap = nil; iid, live = iidWas, liveWas; run("mini-gone", 2); assert(not state.mini)
@@ -77,7 +81,7 @@ do
     rooms = rooms + 1; if not found then print("another floor in the middle of a room", id, r[7], state.page, r[1], r[2]) end
     assert(state.hasPos, "no point in a room of " .. id)
   end end end
-  print("rooms of new dungeons: " .. rooms)
+  print("rooms: " .. rooms)
 end
 combat = false
 -- leaving, switching off
@@ -89,4 +93,4 @@ run("R-journal", 2); assert(not on, "both track"); ForeverDungeonJournalDB.liveP
 assert(#HdRMapModDB.trace > 5 and HdRMapModDB.trace[#HdRMapModDB.trace]:find("measured"), "no trace")
 print("DungeonJournal and our own position do not meet: ok")
 ]]
-assert(load and loadstring(head .. body, "=own"))(dir)
+assert(loadstring(head .. body, "=own"))(dir)

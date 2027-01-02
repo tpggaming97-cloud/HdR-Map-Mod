@@ -108,7 +108,11 @@ local function Send(s)
     -- no facing: there 1 means that the position is old.
     Put(s.scan or s.stale and 1 or Clamp((s.facing or 0) / (2 * math.pi) * 1024, 65535) % 1024, 10)
     Put(s.shown or 0, 16); Put(s.shownPage or 0, 5)
-    Put(s.left or 0, 13); Put(s.top or 0, 13); Put(s.width or 0, 13); Put(s.height or 0, 13)
+    -- Without a picture to take, those four tell the window about the floors, one after the other: the dungeon, a floor, how many yards
+    -- high its plan is and how many the one we are on (x 2). When the minimap does not fit ours, it looks on the others.
+    local floors = s.liveW and s.mini and s.floor and not s.capture
+    if floors then Put(s.map2, 13); Put(s.floor, 13); Put(s.floorHigh, 13); Put(s.planHigh, 13)
+    else Put(s.left or 0, 13); Put(s.top or 0, 13); Put(s.width or 0, 13); Put(s.height or 0, 13) end
     Put(s.seq % 256, 8)
     for i = 1, 4 do
         local p = party[i]
@@ -120,7 +124,8 @@ local function Send(s)
     -- Where a live dungeon map of another addon is on the screen; width 0 = there is none.
     Put(s.liveW and s.liveL or 0, 13); Put(s.liveW and s.liveT or 0, 13); Put(s.liveW or 0, 13); Put(s.liveW and s.liveH or 0, 13)
     -- 1: those four say where the minimap is instead: its middle, its radius as a part of the plan's height (x 2000), its width.
-    Put(s.liveW and s.mini and 1 or 0, 4)
+    -- 3: and the picture's four are about a floor.
+    Put(floors and 3 or s.liveW and s.mini and 1 or 0, 4)
     if not changed then return end
     for i = ToBits() + 1, 368 do bits[i] = 0 end
     local sum = 7
@@ -224,10 +229,13 @@ hereText:SetTextColor(1, 1, 1)
 
 local drawn            -- "iid:page" now on the canvas
 local used = 0
+local cells = {}       -- see DrawSheet
 local function DrawPage(iid, page)
     local key = iid .. ":" .. page
     if drawn == key then return end
     drawn = key
+    for _, c in ipairs(cells) do c:Hide() end
+    art:Show(); marks:Show()
     local dungeon = ns.Dungeons[iid]
     local p = dungeon.pages[page]
     used = 0
@@ -290,12 +298,95 @@ local function DrawPage(iid, page)
     title:SetText(name)
 end
 
+-- What the minimap shows on a floor of an old dungeon, whose plan is a drawn map (Rooms.lua). Inside, the minimap shows the rooms
+-- that are as high as the player, so there is a drawing for a few heights, next to each other: 1, 4 or 9 on the canvas, each with
+-- the borders of the plan. The window takes a picture of it once and looks for the minimap there.
+local TILE = 1600 / 3
+local function SheetSide(p) return math.ceil(math.sqrt(#p.slices)) end
+local function DrawSheet(iid, page)
+    local key = iid .. ":" .. page .. ":sheet"
+    if drawn == key then return end
+    drawn = key
+    local dungeon = ns.Dungeons[iid]
+    local p = dungeon.pages[page]
+    local side, b = SheetSide(p), p.box
+    local k = W / side / (b[2] - b[4])         -- canvas units per yard
+    art:Hide(); marks:Hide()
+    for i = 1, math.max(#cells, #p.slices) do
+        local height, cell = p.slices[i], cells[i]
+        if height and not cell then
+            cell = CreateFrame("Frame", nil, canvas)
+            cell:SetClipsChildren(true)
+            cell.back = cell:CreateTexture(nil, "BACKGROUND")
+            cell.back:SetAllPoints()
+            cell.back:SetColorTexture(0, 0, 0, 1)
+            cell.pics = {}
+            cells[i] = cell
+        end
+        if cell then cell:SetShown(height ~= nil); cell.used = 0 end
+        if height then
+            local w, h = W / side, H / side
+            cell:ClearAllPoints()
+            cell:SetPoint("TOPLEFT", (i - 1) % side * w, -math.floor((i - 1) / side) * h)
+            cell:SetSize(w, h)
+            -- A picture: its upper left corner, where its right and its lower edge lead from there, all on the cell.
+            local function Show(file, x, y, rx, ry, dx, dy)
+                local left, top = x + math.min(0, rx, dx, rx + dx), y + math.min(0, ry, dy, ry + dy)
+                local right, low = x + math.max(0, rx, dx, rx + dx), y + math.max(0, ry, dy, ry + dy)
+                if right <= 0 or low <= 0 or left >= w or top >= h then return end
+                cell.used = cell.used + 1
+                local t = cell.pics[cell.used] or cell:CreateTexture(nil, "ARTWORK")
+                cell.pics[cell.used] = t
+                t:SetDrawLayer("ARTWORK", 0)
+                t:SetTexture(file, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+                local d = rx * dy - dx * ry
+                local function U(u, v) return ((u - x) * dy - dx * (v - y)) / d end
+                local function V(u, v) return (rx * (v - y) - (u - x) * ry) / d end
+                t:SetTexCoord(U(left, top), V(left, top), U(left, low), V(left, low), U(right, top), V(right, top), U(right, low), V(right, low))
+                t:ClearAllPoints()
+                t:SetPoint("TOPLEFT", left, -top)
+                t:SetSize(right - left, low - top)
+                t:Show()
+            end
+            if height == "land" then
+                for _, q in ipairs(dungeon.pictures.land) do
+                    Show(q[1], (b[2] - 32 * TILE + q[2] * TILE) * k, (b[1] - 32 * TILE + q[3] * TILE) * k, TILE * k, 0, 0, TILE * k)
+                end
+            else
+                local pics = {}
+                for _, a in ipairs(dungeon.pictures) do
+                    for n = 5, #a do
+                        local q = a[n]
+                        if height >= a[3] + q[6] - 1 and height <= a[3] + q[7] + 1 then pics[#pics + 1] = { a[3] + q[7], #pics, q, a } end
+                    end
+                end
+                table.sort(pics, function(m, n) if m[1] ~= n[1] then return m[1] < n[1] end return m[2] < n[2] end)
+                for n, one in ipairs(pics) do
+                    local q, a = one[3], one[4]
+                    local c, e = math.cos(a[4]), math.sin(a[4])
+                    -- The upper left corner of a picture is its lowest x and highest y in the building.
+                    local x, y = q[2], q[3] + q[5]
+                    local east, south = -a[2] + c * y + e * x, -a[1] - e * y + c * x
+                    Show(q[1], (b[2] + east) * k, (b[1] + south) * k, e * q[4] * k, c * q[4] * k, -c * q[5] * k, e * q[5] * k)
+                    if cell.used > 0 then cell.pics[cell.used]:SetDrawLayer("ARTWORK", math.min(7, math.floor(n / #pics * 15) - 8)) end
+                end
+            end
+        end
+        if cell then for n = cell.used + 1, #cell.pics do cell.pics[n]:Hide() end end
+    end
+end
+
 -- Are the pictures of the drawn page loaded? The game loads them in the background.
-local function PageLoaded()
-    for i = 1, used do
-        local t = tiles[i]
+local function Loaded(list, count)
+    for i = 1, count do
+        local t = list[i]
         if t.IsObjectLoaded and Plain(t:IsObjectLoaded()) == false then return false end
     end
+    return true
+end
+local function PageLoaded()
+    if art:IsShown() then return Loaded(tiles, used) end
+    for _, c in ipairs(cells) do if c:IsShown() and not Loaded(c.pics, c.used) then return false end end
     return true
 end
 
@@ -413,7 +504,7 @@ end
 
 local function Inside(u, v) return u and u >= 0 and u <= 1 and v >= 0 and v <= 1 end
 
--- Which floor, where the rooms themselves are known (Places.lua: buildings): the floor of the room we are in. Where rooms are
+-- Which floor, where the rooms themselves are known (Places.lua, Rooms.lua: buildings): the floor of the room we are in. Where rooms are
 -- inside each other the smallest counts. Near a room but in none, we are in a doorway. Otherwise outside, on a floor without rooms.
 local function FloorOfRoom(d, x, y, z)
     local best, size, near, far
@@ -446,42 +537,14 @@ local function FloorOfRoom(d, x, y, z)
     end
 end
 
--- Which floor elsewhere. The name of the room decides where there is one (UpdateRoom). In between, we remember how high and where we
--- were on each floor while the name was known: the nearest of those places decides.
-local function Steps()
-    HdRMapModDB = HdRMapModDB or {}
-    HdRMapModDB.steps = HdRMapModDB.steps or {}
-    return HdRMapModDB.steps
-end
-
 local heldUntil = 0         -- the player turned to another floor with the mouse wheel: leave it there for a while
 local function FloorStep(iid, d, x, y, z, roomPage)
     if #d.pages < 2 then return end
+    if roomPage then return roomPage end
     if d.buildings then return FloorOfRoom(d, x, y, z) end
-    local key = tostring(iid)
-    local list = Steps()[key]
-    if not list then list = {}; Steps()[key] = list end
-    local near, nearest
-    for _, s in ipairs(list) do
-        local far = (s[1] - x) ^ 2 + (s[2] - y) ^ 2 + 9 * (s[3] - z) ^ 2
-        if not near or far < near then near, nearest = far, s end
-    end
-    if roomPage then
-        if near and near < 225 then
-            if nearest[4] ~= roomPage then nearest[4] = roomPage end
-        elseif #list < 400 then
-            list[#list + 1] = { math.floor(x + 0.5), math.floor(y + 0.5), math.floor(z + 0.5), roomPage }
-        end
-        return roomPage
-    end
-    if near and near < 900 then return nearest[4] end
-    -- Never been here: a floor whose height fits, then the one we are on, then any whose picture contains this place.
-    local p = d.pages[state.page]
-    local function Fits(i)
-        return Inside(OnPlan(iid, i, x, y))
-    end
-    if p and Fits(state.page) then return state.page end
-    for i = 1, #d.pages do if Fits(i) then return i end end
+    -- The floor we are on if its picture contains this place, then any other that does.
+    if Inside(OnPlan(iid, state.page, x, y)) then return state.page end
+    for i = 1, #d.pages do if Inside(OnPlan(iid, i, x, y)) then return i end end
 end
 
 -- Alt + click on the plan: the player is standing there.
@@ -730,22 +793,34 @@ local function PictureRect()
 end
 
 local JOURNAL_PAGE = 31   -- page number that means "a picture of DungeonJournal's map"
+local SHEET = 20          -- 21, 22, 23: "what the minimap shows on this floor", 1, 2 or 3 drawings in a row (DrawSheet)
 local journalOnMap = false
 local here31              -- { instance, id, x, y } of DungeonJournal's map, or of our own plan, for the place we are in
 -- The number under which the window keeps the picture of one of our plans with an exact position on it.
 local function PlanId(iid, page) return 32768 + Hash("plan|" .. iid .. "|" .. page) % 32767 end
 
--- The plans of the new dungeons are made of the game's minimap pictures. So the window can look for what the minimap shows on the
--- plan, and the middle of the minimap is where we are. Here: where the minimap is on the screen and how much of the plan it shows.
-local RADIUS = { [0] = 700 / 3, 200, 500 / 3, 400 / 3, 100, 200 / 3 }   -- yards by zoom, outdoors; the window tries the indoor ones too
+local function Photos()
+    HdRMapModDB = HdRMapModDB or {}
+    HdRMapModDB.photos = HdRMapModDB.photos or {}
+    return HdRMapModDB.photos
+end
+
+-- The plans of the new dungeons are made of the game's minimap pictures; for the old ones the window has DrawSheet's picture. So
+-- it can look for what the minimap shows there, and the middle of the minimap is where we are. Here: where the minimap is on the screen and how much of the plan it shows.
+local RADIUS = { [0] = 700 / 3, 200, 500 / 3, 400 / 3, 100, 200 / 3 }   -- yards by zoom, outdoors and indoors; the window tries others too
+local INDOORS = { [0] = 150, 120, 90, 60, 40, 25 }
 local function MinimapOnPlan()
     local d, m = ns.Dungeons[state.map], _G.Minimap
     local p = d and d.pages[state.page]
-    if not (p and p.pieces and p.box and m and m.IsVisible and m:IsVisible()) then return end
+    if not (p and p.box and m and m.IsVisible and m:IsVisible()) then return end
+    if not p.pieces and not Photos()["r" .. state.map .. ":" .. state.page] then return end
     if C_CVar and Plain(C_CVar.GetCVar("rotateMinimap")) == "1" then return end
     local ok, yards = pcall(C_Minimap and C_Minimap.GetViewRadius or error)
     yards = ok and Plain(yards)
-    if type(yards) ~= "number" or yards < 10 or yards > 500 then yards = RADIUS[Plain(m:GetZoom()) or 0] or RADIUS[0] end
+    if type(yards) ~= "number" or yards < 10 or yards > 500 then
+        local zooms = IsIndoors and Plain(IsIndoors()) and INDOORS or RADIUS
+        yards = zooms[Plain(m:GetZoom()) or 0] or zooms[0]
+    end
     local l, t, w, h = PixelRect(m)
     if not l or w < 50 or l < 0 or t < 0 then return end
     local part = Clamp(yards / (p.box[1] - p.box[3]) * 2000, 8191)
@@ -764,7 +839,17 @@ local function FindLiveMap(open)
         end
         local x, y, part, wide
         if here31 then x, y, part, wide = MinimapOnPlan() end
-        if x then state.mini, state.liveL, state.liveT, state.liveW, state.liveH = true, x, y, part, wide end
+        state.floor = nil
+        if x then
+            state.mini, state.liveL, state.liveT, state.liveW, state.liveH = true, x, y, part, wide
+            local pages = ns.Dungeons[state.map].pages
+            local page = math.floor(GetTime() * 2) % #pages + 1
+            local p, own = pages[page], pages[state.page]
+            if p.box and (p.pieces or Photos()["r" .. state.map .. ":" .. page]) then
+                state.map2, state.floor = state.map, page
+                state.floorHigh, state.planHigh = Clamp((p.box[1] - p.box[3]) * 2, 8191), Clamp((own.box[1] - own.box[3]) * 2, 8191)
+            end
+        end
         if open and state.map and Journal() then
             local ok, attached = pcall(Journal().IsWorldMapOverlayAttached)
             if ok and attached then journalMap[state.map] = true end
@@ -812,12 +897,6 @@ end
 -- The picture of a map used to need M once on every floor; until then the window had nothing to put the player on. Now
 -- the hidden small map is shown big in the middle of the screen for about a second, once per floor and never in a fight,
 -- and copied from there. HdRMapModDB.photos remembers which floors are done.
-local function Photos()
-    HdRMapModDB = HdRMapModDB or {}
-    HdRMapModDB.photos = HdRMapModDB.photos or {}
-    return HdRMapModDB.photos
-end
-
 local function ShotEnd()
     local s = shot
     if not s then return end
@@ -876,18 +955,19 @@ local planShot, planSince, planKey, planTries = nil, 0, nil, {}
 local function PlanShot(now, open, dungeon)
     local key = state.instance and dungeon and Own() and not open and not InCombatLockdown() and not dungeon.pages[state.page].noart
         and state.map .. ":" .. state.page
-    if not key or planShot and (planShot.key ~= key or now - planShot.time > 6) then
+    if not key or planShot and (planShot.key ~= key or now - planShot.time > 9) then
         if planShot then planShot = nil; CopyStop() end
         planKey = nil
         return false
     end
     if planShot then return true end
-    if Photos()[key] or (planTries[key] or 0) >= 2 then return false end
+    local done = Photos()[key]
+    if done and (Photos()["r" .. key] or not dungeon.pages[state.page].slices) or (planTries[key] or 0) >= 2 then return false end
     if planKey ~= key then planKey, planSince = key, now end
     if now - planSince < 4 then return false end
     planTries[key] = (planTries[key] or 0) + 1
     planShot = { key = key, time = now }
-    copied["o" .. key], copied["p" .. key] = nil, nil
+    copied["o" .. key], copied["p" .. key], copied["r" .. key] = done and now, done and now, nil
     Say("taking a picture of this map for monitor 2. Only once per floor.")
     return true
 end
@@ -1106,10 +1186,13 @@ local function ScanStart()
     for iid in pairs(ns.Dungeons) do ids[#ids + 1] = iid end
     table.sort(ids)
     for _, iid in ipairs(ids) do
-        for page = 1, #ns.Dungeons[iid].pages do scan.list[#scan.list + 1] = { iid, page } end
+        for page, p in ipairs(ns.Dungeons[iid].pages) do
+            scan.list[#scan.list + 1] = { iid, page }
+            if p.slices then scan.list[#scan.list + 1] = { iid, page, true } end
+        end
     end
     CopyStop()
-    Say("saving " .. #scan.list .. " dungeon maps, about a minute and a half. Keep the HdR Map program open (it switches to the map by itself) and do not cover the game. Type /hdrmap scan again to stop.")
+    Say("saving " .. #scan.list .. " pictures of the dungeon maps, about two and a half minutes. Keep the HdR Map program open (it switches to the map by itself) and do not cover the game. Type /hdrmap scan again to stop.")
 end
 
 local function ScanStep(now)
@@ -1121,18 +1204,20 @@ local function ScanStep(now)
         if not item then
             HdRMapModDB = HdRMapModDB or {}
             HdRMapModDB.plans = true
+            for _, one in ipairs(scan.list) do if one[3] then Photos()["r" .. one[1] .. ":" .. one[2]] = true end end
             ScanStop("all dungeon maps are saved.")
             return
         end
         state.scan = math.floor((scan.at - 1) * 100 / #scan.list)
         PlacePlan(nil)
-        DrawPage(item[1], item[2])
+        if item[3] then DrawSheet(item[1], item[2]) else DrawPage(item[1], item[2]) end
         ShowHere(nil)
         prevButton:Hide(); nextButton:Hide()
         barText.now = nil
         barText:SetText("Saving dungeon maps " .. scan.at .. " / " .. #scan.list)
         cover:Show()
-        CopyStart(now, "scan" .. scan.at, true, item[1], item[2], CanvasRect, PageLoaded, nil)
+        if item[3] then CopyStart(now, "scan" .. scan.at, true, PlanId(item[1], item[2]), SHEET + SheetSide(ns.Dungeons[item[1]].pages[item[2]]), CanvasRect, PageLoaded, nil)
+        else CopyStart(now, "scan" .. scan.at, true, item[1], item[2], CanvasRect, PageLoaded, nil) end
     end
     CopyStep(now)
 end
@@ -1159,7 +1244,9 @@ local function UpdateMap(now, dungeon)
     local pictured = not planned and PlanShot(now, open, dungeon)
     if pictured then
         PlacePlan(nil)
-        DrawPage(state.map, state.page)
+        local floor = state.map .. ":" .. state.page
+        if copied["o" .. floor] and copied["p" .. floor] and dungeon.pages[state.page].slices then DrawSheet(state.map, state.page)
+        else DrawPage(state.map, state.page) end
         ShowHere(nil)
         SetVisible(prevButton, false); SetVisible(nextButton, false)
         if barText.now ~= "shot" then barText.now = "shot"; barText:SetText("HdR Map  -  a picture for monitor 2") end
@@ -1185,7 +1272,10 @@ local function UpdateMap(now, dungeon)
         key, id = "p" .. floor, state.map
         if Own() and not (copied["o" .. floor] and now - copied["o" .. floor] < 300) then key, id = "o" .. floor, PlanId(state.map, state.page) end
         if copied["o" .. floor] and copied["p" .. floor] then Photos()[floor] = true end
-        if pictured and Photos()[floor] then
+        if copied["r" .. floor] then Photos()["r" .. floor] = true end
+        local sheet = pictured and dungeon.pages[state.page].slices
+        if pictured and Photos()[floor] and sheet then key, id = "r" .. floor, PlanId(state.map, state.page) end
+        if pictured and Photos()[floor] and (not sheet or copied[key]) then
             planShot = nil
             cover:Hide()
             CopyStop()
@@ -1210,6 +1300,7 @@ local function UpdateMap(now, dungeon)
         elseif last and kind ~= "i" and now - last < (planned and 300 or 30) then
             CopyStop()
             copy = { phase = "done", key = key, time = now }
+        elseif kind == "r" then CopyStart(now, key, true, id, SHEET + SheetSide(dungeon.pages[state.page]), CanvasRect, PageLoaded)
         elseif kind == "o" then CopyStart(now, key, true, id, JOURNAL_PAGE, CanvasRect, PageLoaded, HideHere)
         elseif planned or pictured then CopyStart(now, key, true, id, state.page, CanvasRect, PageLoaded, HideHere)
         elseif state.instance then CopyStart(now, key, true, id, 0, BoxRect)
@@ -1320,7 +1411,7 @@ local function Put01(x, y, old)
     local u, v = OnPlan(state.map, state.page, x, y)
     if not u then return end
     if not Inside(u, v) then
-        if not old and (u < -0.1 or u > 1.1 or v < -0.1 or v > 1.1) then return end
+        if not old and (u < -0.3 or u > 1.3 or v < -0.3 or v > 1.3) then return end
         u, v, old = math.max(0, math.min(1, u)), math.max(0, math.min(1, v)), true
     end
     return u, v, old
