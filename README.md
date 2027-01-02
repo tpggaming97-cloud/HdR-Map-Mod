@@ -22,6 +22,28 @@ Are două părți, și îți trebuie amândouă:
 
 Verificare: scrie `/hdrmap` în chat. Se deschide fereastra addonului, iar în **Home** trebuie să scrie `On, asleep until you enter a dungeon`.
 
+## Noutăți pe versiuni
+
+**Beta**
+
+- **2.0.2 beta**: meniu nou în program, setări, mărimi presetate pentru hartă, harta se deschide singură la scanare și nu mai acoperă jocul
+- **2.0.1 beta**: reparații la harta mică, poze, scanare, oprire și taste
+- **2.0 beta**: fereastră nouă în joc, meniu rapid pe o tastă, buton la minimap, logo nou
+
+**Pre-alpha**
+
+- **1.5.4**: mesaj în chat când intri și ieși din dungeon
+- **1.5.3**: addonul doarme în afara dungeonurilor
+- **1.5.2**: mod automat, punct semitransparent când poziția e veche
+- **1.5.1**: poziție live cu întârziere mai mică
+- **1.5.0**: punctul live pe harta clară, copiată din `M`
+- **1.4.1**: harta live rămâne pornită după ce închizi `M`
+- **1.4.0**: harta live din DungeonJournal pe monitorul 2
+- **1.3.1**: reparat pâlpâitul hărții și al cursorului
+- **1.3.0**: membrii grupului pe hartă
+- **1.2.0**: planuri pentru 37 de instanțe, cu bossi și camera ta
+- **1.0**: minimapul și harta live pe monitorul 2, fereastră redimensionabilă
+
 ## Cum îl folosești
 
 1. După ce pornești PC-ul, deschide o dată `HdR Map Mod.cmd`. Addonul nu poate porni programe.
