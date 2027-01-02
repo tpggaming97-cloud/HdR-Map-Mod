@@ -1737,7 +1737,7 @@ namespace MinimapMonitor2
                     Outlined(g, b.Name, px, Theme.Text, left + b.TextX * u, top + b.Y * v + Math.Sign(b.TextY - b.Y) * (17 * much * u + px * 0.62f));
                 }
             Outlined(g, f.Title, Math.Max(11, 15 * u), Theme.Orange, left + w / 2, top + h - Math.Max(11, 15 * u));
-            foreach (PointF d in f.Doors) Entrance(g, left + d.X * u, top + d.Y * v, Math.Max(18, 26 * u));
+            foreach (PointF d in f.Doors) Entrance(g, left + d.X * u, top + d.Y * v, Math.Max(8, 20 * u * much));
         }
 
         // Intrarea: o usa verde cu o sageata spre ea, intr-un patrat cu latura size si mijlocul in x, y. La fel e si i_entrance.tga.

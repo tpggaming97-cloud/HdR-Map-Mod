@@ -316,7 +316,7 @@ local function DrawPage(iid, page)
     for i = 1, math.max(#doors, #p.doors) do
         if not doors[i] then
             doors[i] = marks:CreateTexture(nil, "ARTWORK")
-            doors[i]:SetSize(26, 26)
+            doors[i]:SetSize(20, 20)
             doors[i]:SetTexture("Interface\\AddOns\\HdRMap\\i_entrance")
         end
         local d = p.doors[i]

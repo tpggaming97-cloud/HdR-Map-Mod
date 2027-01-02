@@ -110,7 +110,7 @@ La primul **Minimap** dai click pe centrul minimapului și tragi până la margi
 | `S` | În meniu: setări |
 | Rotița, `+`, `-` | Zoom |
 | Săgeți stânga / dreapta | Pe hartă: săgeata ta mai mică / mai mare. La fel cu butoanele − și + din lista de taste |
-| Săgeți sus / jos | Pe hartă: portretele bossilor mai mari / mai mici. La fel cu butoanele − și + din lista de taste |
+| Săgeți sus / jos | Pe hartă: portretele bossilor și iconița intrării mai mari / mai mici. La fel cu butoanele − și + din lista de taste |
 | `,` / `.` | Pe hartă: numele bossilor mai mici / mai mari, separat de portrete. La fel cu butoanele − și + |
 | `N` | Pe hartă: arată sau ascunde numele bossilor |
 | `Ctrl` + rotița | Harta: mai mare / mai mică (în setări poți inversa cu rotița simplă) |
