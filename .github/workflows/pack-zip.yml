@@ -1,0 +1,38 @@
+name: Pack the download
+
+# Keeps HdR-Map.zip (the download link in the README) the same as the addon and
+# the program on main. It also runs after "Build the program", because the commit
+# with the new .exe is made by a workflow and does not start others by itself.
+on:
+  push:
+    branches: [main]
+    paths: ['HdRMap/**', 'HdR Map.exe', 'HdR-Map.zip', 'tools/pack_zip.py', '.github/workflows/pack-zip.yml']
+  workflow_run:
+    workflows: [Build the program]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency: pack-zip
+
+jobs:
+  pack:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: main
+      - run: python3 tools/pack_zip.py
+      - name: Save the new file
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add HdR-Map.zip
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -q -m "Pack HdR-Map.zip"
+          git pull -q --rebase origin main
+          git push -q origin HEAD:main
