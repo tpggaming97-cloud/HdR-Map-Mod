@@ -29,7 +29,7 @@ Verificare: scrie `/hdrmap` în chat. Se deschide fereastra addonului, iar în *
 
 ## Noutăți pe versiuni
 
-- **0.3.0.0 beta**: poziția live fără DungeonJournal, hartă mică proprie, poze făcute singure pentru toate etajele
+- **0.3.0.0 beta**: poziția live fără DungeonJournal, și în dungeonurile noi, camere desenate la mărimea lor în Scholomance, Blackmaw Hold și The Barrow Deeps, hartă mică proprie, poze făcute singure pentru toate etajele
 - **0.2.0.2 beta**: meniu nou în program, setări, mărimi presetate pentru hartă, harta se deschide singură la scanare și nu mai acoperă jocul
 - **0.2.0.1 beta**: reparații la harta mică, poze, scanare, oprire și taste
 - **0.2.0 beta**: design complet nou pentru fereastră, distanță și orientare la meniul rapid, logo nou
@@ -128,7 +128,7 @@ La primul **Minimap** dai click pe centrul minimapului și tragi până la margi
 | Monitorul 2 rămâne gol în dungeon | Deschide `HdR Map.exe` și verifică să fie pornit **Open by itself in dungeons**. Jocul nu trebuie să fie minimizat. |
 | Harta apare, dar nu se actualizează | După un update, închide programul, deschide-l din nou și dă `/reload` în joc. |
 | Nu apare punctul | Ridică puțin camera spre orizont și rotește-te. Scrie `/hdrmap status`. Cu DungeonJournal instalat, vezi dacă îl arată el pe `M`. |
-| În dungeonurile noi nu apare punctul | Vezi „Dungeonurile noi” mai jos. |
+| Punctul e mereu deplasat pe un etaj | Vezi „Dungeonurile noi” mai jos. |
 | Harta e neclară | Deschide `M` cât mai mare, fără zoom, ține-l o secundă și închide-l. |
 
 ## Cum funcționează
@@ -143,7 +143,9 @@ Cât timp ești în dungeon, săgeata jocului spre un quest nu se vede.
 
 ### Dungeonurile noi
 
-Pentru dungeonurile apărute în Forever și pentru Scholomance, jocul nu spune unde se potrivește planul. Arăți tu, o singură dată pe etaj: deschizi `M`, ții `Alt` și dai click pe plan exact unde stai. Mergi departe și mai faci o dată. De atunci punctul apare singur.
+Dungeonurile apărute în Forever și Scholomance nu au o hartă proprie în joc. Planurile lor sunt făcute din bucăți de minimap, iar locul fiecărei bucăți în lume l-am luat din fișierele jocului. Punctul apare singur, ca în celelalte. Excepție: The Underbelly (Dalaran), care nu are imagine.
+
+Dacă punctul e mereu deplasat pe un etaj, îl poți corecta: deschizi `M`, ții `Alt` și dai click pe plan exact unde stai. Mergi departe și mai faci o dată.
 
 ## De știut
 
@@ -159,4 +161,4 @@ Pentru dungeonurile apărute în Forever și pentru Scholomance, jocul nu spune 
 
 Bossii, etajele și camerele din planurile de rezervă vin din [DungeonPlanner](https://github.com/xdk78/DungeonPlanner) și sursele lui (licență MIT, vezi `HdRMap/LICENSES.txt`). Fontul ferestrei este [Outfit](https://github.com/Outfitio/Outfit-Fonts) (SIL Open Font License, vezi `HdRMap/fonts/OFL.txt`). Imaginile dungeonurilor sunt ale Blizzard și le desenează jocul din fișierele lui; niciuna nu e inclusă aici.
 
-`tools/build_exe.ps1` face `HdR Map.exe` din codul aflat în `HdR Map.cmd`, cu compilatorul inclus în Windows. `tools/pack_zip.py` face arhiva de descărcat; pe GitHub se reface singură când se schimbă addonul sau programul. Locurile stăpânilor de zbor și marginile hărților sunt din tabelele jocului, luate de pe [wago.tools](https://wago.tools); `tools/build_markers.py` face din ele `Markers.lua`. `tools/build_dungeons.py` regenerează `Dungeons.lua`, iar `python3 tests/run.py` (și cu `own.lua`) plus `luajit tests/live.lua HdRMap` testează addonul într-un joc simulat (are nevoie de `texlua`).
+`tools/build_exe.ps1` face `HdR Map.exe` din codul aflat în `HdR Map.cmd`, cu compilatorul inclus în Windows. `tools/pack_zip.py` face arhiva de descărcat; pe GitHub se reface singură când se schimbă addonul sau programul. Locurile stăpânilor de zbor și marginile hărților sunt din tabelele jocului, luate de pe [wago.tools](https://wago.tools); `tools/build_markers.py` face din ele `Markers.lua`. `tools/build_places.py` află la fel locul planurilor din dungeonurile noi și scrie `Places.lua`. `tools/build_dungeons.py` regenerează `Dungeons.lua`, iar `python3 tests/run.py` (și cu `own.lua`) plus `luajit tests/live.lua HdRMap` testează addonul într-un joc simulat (are nevoie de `texlua`).

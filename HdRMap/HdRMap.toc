@@ -10,6 +10,7 @@
 
 Dungeons.lua
 Markers.lua
+Places.lua
 Position.lua
 HdRMap.lua
 Menu.lua

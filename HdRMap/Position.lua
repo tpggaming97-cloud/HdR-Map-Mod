@@ -471,7 +471,7 @@ end
 
 local readings = {}         -- the last ones, for a first fix
 local goodAt, misses, lastX, lastY, lastStep = -1e9, 0, nil, nil, nil
-local home = { 0, 0, 100 }  -- where to start looking: the middle of this dungeon
+local homes = { { 0, 0, 100 } }  -- where to start looking: the middle of this dungeon, and of any part far from it
 local try, best, bestCost, tries, near = 0, nil, nil, 0, 0
 local result                -- { x, y, z, time }
 local doubt = 0             -- how often the arrows surprise the filter lately, 0..1
@@ -526,6 +526,7 @@ local function Search(now, standing)
     if numbers < (seen < 4 and 12 or 10) or seen < 2 or n == 5 and not standing then return end
     for _ = 1, 3 do
         local k = try % 16
+        local home = homes[math.floor(try / 16) % #homes + 1]
         try = try + 1
         local start = { home[1], home[2], home[3], (k % 8) * pi / 4, k < 8 and -0.25 or 0.05, 0, 0, 0, 0 }
         local p, cost = Fit(start, 5, list, now, 12)
@@ -538,7 +539,7 @@ local function Search(now, standing)
             misses, tries, doubt = 0, 0, 0
             return
         end
-        if try % 16 == 0 then
+        if try % (16 * #homes) == 0 then
             -- One marker may not be where we think: the one that fits worst is used less and less.
             local worst, off
             for _, r in ipairs(list) do
@@ -657,11 +658,13 @@ function Live.Available()
         and type(C_Navigation.HasValidScreenPosition) == "function" and type(C_Navigation.WasClampedToScreen) == "function"
 end
 
--- x, y: the middle of the dungeon, when it is known.
-function Live.Start(x, y)
+-- x, y: the middle of the dungeon, when it is known; then the middle of every part that is far from it.
+function Live.Start(x, y, ...)
     if running or not Live.Available() or not ReadLens() then return end
     running, result = true, nil
-    home = { x or 0, y or 0, 100 }
+    homes = { { x or 0, y or 0, 100 } }
+    for i = 1, select("#", ...), 2 do homes[#homes + 1] = { (select(i, ...)), (select(i + 1, ...)), 100 } end
+    try, tries, best, bestCost = 0, 0, nil, nil
     for _, m in ipairs(Marks()) do m.used, m.seen, m.bad = m.poi and -1e8 or -1e9, -1e9, 0 end
     Lose()
     LoadSlide()

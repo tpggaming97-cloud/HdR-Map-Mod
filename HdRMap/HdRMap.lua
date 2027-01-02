@@ -367,9 +367,9 @@ end
 
 -- Live position on our own plans ---------------------------------------------------------------------------------------
 
--- Position.lua gives yards in the instance; here they become a place on a plan. Where the game has a map of the floor
--- (Markers.lua: box), it says which yards its borders are. The new dungeons have no such map: there the player shows two
--- places once (Alt + click on the plan, standing there), and that is remembered.
+-- Position.lua gives yards in the instance; here they become a place on a plan. Markers.lua and Places.lua say which yards
+-- the borders of every plan are (box). A plan that is still off can be put right: the player shows two places on it once
+-- (Alt + click on the plan, standing there), and that is remembered.
 local exact                 -- { x, y (0..1 on the plan), old } while we have a position of our own
 
 -- Places the player showed: a picture that is moved, turned and resized until they fit best (least squares). On the plan
@@ -409,7 +409,40 @@ end
 
 local function Inside(u, v) return u and u >= 0 and u <= 1 and v >= 0 and v <= 1 end
 
--- Which floor. The name of the room decides where there is one (UpdateRoom). In between, we remember how high and where we
+-- Which floor, where the rooms themselves are known (Places.lua: buildings): the floor of the room we are in. Where rooms are
+-- inside each other the smallest counts. Near a room but in none, we are in a doorway. Otherwise outside, on a floor without rooms.
+local function FloorOfRoom(d, x, y, z)
+    local best, size, near, far
+    local indoors = {}
+    for _, b in ipairs(d.buildings) do
+        local c, s = math.cos(b[4]), math.sin(b[4])
+        local east, south, up = b[2] - y, b[1] - x, z - b[3]
+        local rx, ry = s * east + c * south, c * east - s * south
+        for _, r in ipairs(b.rooms) do
+            local page = r[7]
+            for i = 7, #r do indoors[r[i]] = true; if r[i] == state.page then page = r[i] end end
+            local ox = math.max(r[1] - rx, rx - r[4], 0)
+            local oy = math.max(r[2] - ry, ry - r[5], 0)
+            local oz = math.max(r[3] - up, up - r[6], 0)
+            local out = math.sqrt(ox * ox + oy * oy + oz * oz)
+            if out == 0 then
+                local v = (r[4] - r[1]) * (r[5] - r[2]) * (r[6] - r[3])
+                if not best or v < size then best, size = page, v end
+            elseif out < (page == state.page and 10 or 3) and (not near or out < far) then
+                near, far = page, out
+            end
+        end
+    end
+    if best or near then return best or near end
+    for i = 1, #d.pages do
+        if d.pages[i].box and not indoors[i] then
+            local u, v = OnPlan(state.map, i, x, y)
+            if Inside(u, v) then return i end
+        end
+    end
+end
+
+-- Which floor elsewhere. The name of the room decides where there is one (UpdateRoom). In between, we remember how high and where we
 -- were on each floor while the name was known: the nearest of those places decides.
 local function Steps()
     HdRMapModDB = HdRMapModDB or {}
@@ -420,6 +453,7 @@ end
 local heldUntil = 0         -- the player turned to another floor with the mouse wheel: leave it there for a while
 local function FloorStep(iid, d, x, y, z, roomPage)
     if #d.pages < 2 then return end
+    if d.buildings then return FloorOfRoom(d, x, y, z) end
     local key = tostring(iid)
     local list = Steps()[key]
     if not list then list = {}; Steps()[key] = list end
@@ -1213,8 +1247,16 @@ function FindExact(now, roomKnown)
     if not (enabled and Own()) then ns.Live.Stop(); return end
     if liveIn ~= state.map then liveIn = state.map; ns.Live.Stop() end
     if not ns.Live.Running() then
-        local b = dungeon.pages[1].box
-        if b then ns.Live.Start((b[1] + b[3]) / 2, (b[2] + b[4]) / 2) else ns.Live.Start() end
+        local at = {}
+        for _, p in ipairs(dungeon.pages) do
+            local b, new = p.box, true
+            if b then
+                local x, y = (b[1] + b[3]) / 2, (b[2] + b[4]) / 2
+                for i = 1, #at, 2 do if (at[i] - x) ^ 2 + (at[i + 1] - y) ^ 2 < 3000 ^ 2 then new = false end end
+                if new then at[#at + 1], at[#at + 2] = x, y end
+            end
+        end
+        ns.Live.Start(unpack(at))
     end
     local x, y, z, old = ns.Live.Get()
     if not x then return end

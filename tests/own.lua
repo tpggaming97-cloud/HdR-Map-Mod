@@ -3,9 +3,9 @@ local dir = arg[1]
 local src = assert(io.open((arg[0]:gsub("own%.lua$", "sim.lua")))):read("*a")
 -- the fake game of sim.lua, up to the first run
 local head = src:sub(1, src:find('print("hash"', 1, true) - 1)
-head = head:gsub('for _, f in ipairs%({ "Dungeons.lua", "Markers.lua", "Position.lua", "HdRMap.lua" }%) do', function()
+head = head:gsub('for _, f in ipairs%({ "Dungeons.lua", "Markers.lua", "Places.lua", "Position.lua", "HdRMap.lua" }%) do', function()
   return [[IsAltKeyDown = function() return true end; GetCursorPosition = function() return cursor[1], cursor[2] end
-for _, f in ipairs({ "Dungeons.lua", "Markers.lua", "Position.lua", "HdRMap.lua" }) do]] end)
+for _, f in ipairs({ "Dungeons.lua", "Markers.lua", "Places.lua", "Position.lua", "HdRMap.lua" }) do]] end)
 head = head:gsub("dump%(tag%) end end", "dump(tag); count = (count or 0) + 1 end end")
 local body = [[
 local live, calls = nil, { start = 0, stop = 0 }
@@ -31,12 +31,40 @@ live = { -50, -25, 0 }; run("I-back", 3)
 open = true; run("J-M", 30); assert(shown[cover], "no plan on M"); open = false; run("J-closed", 2); assert(not shown[cover])
 SlashCmdList.HDRMAPMOD("small"); run("K-small", 2); assert(shown[cover], "no small map"); SlashCmdList.HDRMAPMOD("small"); run("K-small", 2); assert(not shown[cover], "small map stays")
 SlashCmdList.HDRMAPMOD("status")
--- a new dungeon without a map in the game: two places shown by the player
+-- a new dungeon: the picture's borders come from Places.lua, and the player can still put it right
 iid = 2970; live = { -13500, 2700, 0 }; combat = true; run("L-new", 3); open = true; run("L-new", 2)
 local c; for _, f in ipairs(frames) do if f.scripts and f.scripts.OnMouseUp then c = f end end
 cursor = { 100 + 600 * 0.25, 50 + 400 * 0.75 }; c.scripts.OnMouseUp(c, "LeftButton"); run("M-one-place", 2)
 live = { -13600, 2600, 0 }; run("M-one-place", 2); cursor = { 100 + 600 * 0.45, 50 + 400 * 0.45 }; c.scripts.OnMouseUp(c, "LeftButton"); run("N-two-places", 2)
-live = { -13550, 2650, 0 }; run("O-between", 2); open, combat = false, false
+live = { -13550, 2650, 0 }; run("O-between", 2); open = false
+local function find(f, name, seen)
+  seen = seen or {}; if seen[f] then return end; seen[f] = true
+  for i = 1, 250 do
+    local n, v = debug.getupvalue(f, i); if not n then return end
+    if n == name then return v end
+    if type(v) == "function" then local r = find(v, name, seen); if r then return r end end
+  end
+end
+local state = assert(find(strip.scripts.OnUpdate, "state"))
+-- the floors of the new dungeons: known places of Scholomance, then every room's middle
+local function floor(want, x, y, z)
+  live = { x, y, z }; run("floor", 1)
+  assert(state.page == want and state.hasPos, ("floor %s, not %s, at %s %s %s in %s"):format(tostring(state.page), want, x, y, z, iid))
+end
+do
+  iid = 289; floor(1, 196.4, 127, 134.9); floor(3, 180.7, -5.4, 75.5)
+  iid = 2981; floor(1, -5000, 4700, 1150); floor(2, -4900, 4500, 400); floor(4, -4800, 14300, 1000)
+  local rooms = 0
+  for id, d in pairs(ns.Dungeons) do for _, b in ipairs(d.buildings or {}) do for _, r in ipairs(b.rooms) do
+    local x, y, c, e = (r[1] + r[4]) / 2, (r[2] + r[5]) / 2, math.cos(b[4]), math.sin(b[4])
+    iid = id; live = { b[1] - (c * x - e * y), b[2] - (c * y + e * x), b[3] + (r[3] + r[6]) / 2 }; run("room", 2)
+    local found; for i = 7, #r do found = found or r[i] == state.page end
+    rooms = rooms + 1; if not found then print("another floor in the middle of a room", id, r[7], state.page, r[1], r[2]) end
+    assert(state.hasPos, "no point in a room of " .. id)
+  end end end
+  print("rooms of new dungeons: " .. rooms)
+end
+combat = false
 -- leaving, switching off
 inst = false; strip.scripts.OnEvent(strip, "PLAYER_ENTERING_WORLD"); run("P-out", 60); assert(not on, "still tracking outside")
 inst, iid = true, 36; strip.scripts.OnEvent(strip, "PLAYER_ENTERING_WORLD"); run("Q-in", 2); assert(on); SlashCmdList.HDRMAPMOD("off"); assert(not on, "off still tracks"); SlashCmdList.HDRMAPMOD("on")
