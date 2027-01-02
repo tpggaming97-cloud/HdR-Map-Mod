@@ -114,7 +114,7 @@ SOFTWARE.
 
 CMaNGOS Classic-DB, https://github.com/cmangos/classic-db
 AllTheThings, https://github.com/ATTWoWAddon/AllTheThings
-Used for: looking up the numbers by which the game knows the bosses (Faces.lua). No code or text of theirs is included.
+Used for: looking up the numbers by which the game knows the bosses (Faces.lua), and where the bosses of Scholomance stand (Dungeons.lua). No code or text of theirs is included.
 The faces themselves are drawn by the game.
 
 
