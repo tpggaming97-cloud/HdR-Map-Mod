@@ -67,8 +67,9 @@ shown[WorldMapFrame] = true; tick(); assert(not shown[win], "over the map"); sho
 SlashCmdList.HDRMAPMOD("tracker"); tick(); assert(not shown[win]); SlashCmdList.HDRMAPMOD(" Tracker "); tick(); assert(shown[win])
 local b = face("Captain Dreadrise"); b.scripts.OnEnter(b); assert(not b.scripts.OnClick, "a click changes something")
 -- the last one dies: the clock stands still
-fire("ENCOUNTER_END", 3476, "", 1, 5, 1, {}); fire("ENCOUNTER_END", 3511, "", 1, 5, 1, {}); tick(); assert(not win.done)
+fire("ENCOUNTER_END", 3476, "", 1, 5, 1, {}); tick(); assert(not win.done)
 fire("ENCOUNTER_END", 3479, "", 1, 5, 1, {}); tick(); local stood = win.clock.text; tick(90); assert(win.done and win.clock.text == stood, "the clock runs on")
+is("Primeval Elemental", "-"); fire("ENCOUNTER_END", 3511, "", 1, 5, 1, {}); tick(); assert(win.done and win.clock.text ~= stood, "one that can be walked past")
 -- a short walk outside keeps the run; a long one, a reset of the dungeon and the button start a new one
 local old = run(); iid = nil; tick(300); assert(not shown[win] and ns.Killed == nil); iid = 2970; tick(); assert(run() == old and shown[win]); is("Var'Taka", "dead")
 -- done, left and back in: the next kill begins a new run; before the end it does not, nor after running back as a ghost

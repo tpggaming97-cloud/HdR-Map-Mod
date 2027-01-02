@@ -19,7 +19,9 @@ local ENDS = {
 }
 -- Bosses that only come when players call them, or that nobody has to kill: they are in the tracker from the moment you meet
 -- them, and count neither for the clock nor in "3 / 14".
-local EXTRA = { [229] = { 15, 16 }, [230] = { 20, 21 }, [289] = { 14, 15 }, [329] = { 15, 16, 17 }, [429] = { 18 }, [3052] = { 9 } }
+local EXTRA = { [229] = { 15, 16 }, [230] = { 21 }, [289] = { 14, 15 }, [329] = { 15, 16, 17 }, [429] = { 18 }, [3052] = { 9 } }
+-- Bosses that stand there like the others but can be walked past: the clock does not wait for them.
+local SKIP = { [2959] = { 2 }, [2970] = { 5 }, [2998] = { 3 }, [2999] = { 3, 4 }, [3001] = { 1, 2, 5, 9 }, [3039] = { 4, 5 } }
 
 local function DB()
     HdRMapModDB = HdRMapModDB or {}
@@ -53,8 +55,9 @@ local function Enter(iid, how, sample)
             end
         end
     end
-    for _, n in ipairs(EXTRA[iid] or {}) do
-        for _, b in ipairs(bosses) do if b.n == n then b.extra = true end end
+    for _, b in ipairs(bosses) do
+        for _, n in ipairs(EXTRA[iid] or {}) do if b.n == n then b.extra = true end end
+        for _, n in ipairs(SKIP[iid] or {}) do if b.n == n then b.skip = true end end
     end
     table.sort(bosses, function(a, b) return a.n < b.n end)
     for i, r in ipairs(ns.Rares[iid] or {}) do rares[i] = { n = -i, name = r[2], id = r[1] } end
@@ -78,7 +81,7 @@ local function Done()
     local last, when, all = nil, -1, true
     for _, b in ipairs(bosses) do
         local at = run.dead[b.n]
-        if b.extra then at = nil elseif not at then all = false end
+        if b.extra then at = nil elseif not at and not b.skip then all = false end
         if at and at >= when then last, when = b.n, at end
     end
     if not run.start or not last then return nil end
