@@ -24,11 +24,11 @@ local function tick(s) for _ = 1, (s or 1) * 4 do clock = clock + 0.25; G.at(clo
 local function fire(...) host.scripts.OnEvent(host, ...) end
 local function run() return HdRMapModDB.run end
 local function face(name) for _, w in ipairs(G.all) do if w.o and w.o.name == name and shown[w] then return w end end error("no face: " .. name) end
-local function state(name) local b = face(name) return shown[b.x] and "dead" or shown[b.ring] and "up" or "-" end
+local function state(name) local b = face(name) return shown[b.x] and "dead" or shown[b.edge] and "up" or "-" end
 local function is(name, want) assert(state(name) == want, name .. " is " .. state(name) .. ", not " .. want) end
 
 tick(2); local win = HdRMapTracker
-assert(shown[win] and win.title.text == "The Drowned City" or win.title.text == "Place 2970", "no window")
+assert(shown[win] and win.place.text == "Place 2970", "no window")
 is("Zul'Alai", "-"); is("Umbra", "-")
 -- a won fight, a lost one, one called otherwise than on the plan, and one known only by who was in it
 fire("ENCOUNTER_END", 3475, "Var'Taka", 1, 5, 0, {}); tick(); is("Var'Taka", "-")
@@ -44,7 +44,8 @@ fire("CHAT_MSG_LOOT", "You receive loot: |cff9d9d9d|Hitem:1::::|h[Old Boot]|h|r.
 fire("CHAT_MSG_LOOT", "Someone receives loot: |Hitem:1::::|h[Old Boot]|h|r."); fire("CHAT_MSG_LOOT", "You receive loot: |Hitem:3::::|h[Late]|h|r.")
 fire("CHAT_MSG_MONEY", "You loot 1 Gold, 2 Silver, 3 Copper"); tick(); prices["item:3"] = 1000; tick(2)
 assert(run().xp == 1250, "xp " .. run().xp); assert(run().loot == 120 + 21 + 10203 + 1000, "loot " .. run().loot)
-assert(win.xp.text == "1,250" and win.loot.text:find("^1|c"), win.loot.text)
+assert(win.xp.text:find("1,250$") and win.loot.text:gsub("|T.-UI%-(%a+)Icon.-|t", "%1") == "1Gold 13Silver 44Copper", win.loot.text)
+assert(win.count.text:find("^3|"), win.count.text)
 -- rare ones: by name, by number, and when the game hides both
 units.nameplate3 = { name = "Umbra", guid = SECRET, kind = "rareelite" }; tick(); is("Umbra", "up")
 units.nameplate3.dead = true; tick(); is("Umbra", "dead"); units.nameplate3 = nil
@@ -62,7 +63,13 @@ b.scripts.OnClick(b, "RightButton"); tick(); is("Captain Dreadrise", "-")
 local old = run(); iid = nil; tick(300); assert(not shown[win] and ns.Killed == nil); iid = 2970; tick(); assert(run() == old and shown[win]); is("Var'Taka", "dead")
 iid = nil; tick(); fire("CHAT_MSG_SYSTEM", "Place 2970 has been reset."); iid = 2970; tick(); assert(run() ~= old and not next(ns.Killed)); is("Var'Taka", "-")
 old = run(); iid = nil; tick(1900); iid = 2970; tick(); assert(run() ~= old, "an old run is kept")
--- every dungeon can be drawn
-for id, d in pairs(ns.Dungeons) do iid = id; tick(1); assert(shown[win], d.name); assert(win.height > 130 and win.height < 420, d.name .. " " .. win.height) end
+-- the example on the settings page touches nothing real
+old = run(); iid = nil; tick(); ns.TrackerTry(true); tick(); assert(shown[win] and win.place.text == "The Drowned City" and ns.Killed == nil and run() == old, "the example")
+is("Zul'Alai", "dead"); fire("CHAT_MSG_COMBAT_XP_GAIN", "A dies, you gain 5 experience."); ns.TrackerTry(false); tick(); assert(not shown[win] and run() == old and old.xp ~= 12480)
+-- every dungeon can be drawn, in every shape and look
+for _, shape in ipairs({ "panel", "list", "bar" }) do for _, look in ipairs({ "hdr", "blizzard" }) do
+  HdRMapModDB.trackerShape, HdRMapModDB.trackerLook = shape, look
+  for id, d in pairs(ns.Dungeons) do iid = id; tick(1); assert(shown[win], d.name); assert(win.height > 50 and win.height < 720 and win.width > 200 and win.width < 1250, shape .. " " .. d.name .. " " .. win.width .. "x" .. win.height) end
+end end
 iid, kind = 2970, "pvp"; tick(); assert(not shown[win], "in a battleground")
 echo("tracker: ok, faces " .. models)

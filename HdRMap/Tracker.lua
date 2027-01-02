@@ -8,7 +8,7 @@ local _, ns = ...
 local U = ns.UI
 local INK, GREY, LINE, BACK, ORANGE, LIVE, MISS = U.INK, U.GREY, U.LINE, U.BACK, U.ORANGE, U.LIVE, U.MISS
 local DIR = "Interface\\AddOns\\HdRMap\\"
-local WIDTH, PAD, GAP = 318, 16, 9
+local PAD = 16
 local AWAY = 1800          -- seconds outside after which the same dungeon counts as a new run
 
 local function DB()
@@ -30,7 +30,7 @@ local function NewRun(iid)
     return DB().run
 end
 
-local function Enter(iid)
+local function Enter(iid, sample)
     bosses, rares, byName, byId = {}, {}, {}, {}
     local seen = {}
     for _, p in ipairs(ns.Dungeons[iid].pages) do
@@ -53,10 +53,11 @@ local function Enter(iid)
             if o.id then byId[id] = o.n elseif id and id < 0 then byId[-id] = o.n end
         end
     end
+    dirty = true
+    if sample then run = sample return end
     run = DB().run
     if not run or run.map ~= iid or time() - run.seen > AWAY then run = NewRun(iid) end
     ns.Killed = run.dead
-    dirty = true
 end
 
 local function Leave()
@@ -186,14 +187,15 @@ local function Thousands(v)
     while n > 0 do s, n = s:gsub("^(%d+)(%d%d%d)", "%1,%2") end
     return s
 end
+-- With the game's own coins
 local function Coins(v)
     local out = {}
-    for _, c in ipairs({ { 10000, "g", "f2c94c" }, { 100, "s", "b9bdc6" }, { 1, "c", "d08a5a" } }) do
+    for _, c in ipairs({ { 10000, "Gold" }, { 100, "Silver" }, { 1, "Copper" } }) do
         local k = math.floor(v / c[1])
         v = v % c[1]
-        if k > 0 and #out < 2 then out[#out + 1] = k .. "|cff" .. c[3] .. c[2] .. "|r" end
+        if k > 0 or c[1] == 1 and #out == 0 then out[#out + 1] = k .. "|TInterface\\MoneyFrame\\UI-" .. c[2] .. "Icon:12:12:2:0|t" end
     end
-    return #out > 0 and table.concat(out, " ") or "0"
+    return table.concat(out, " ")
 end
 
 -- Faces of creatures we know by number only, asked from the game with a model nobody sees and kept (like LearnFaces in HdRMap.lua).
@@ -256,6 +258,28 @@ local function Tip(b)
     GameTooltip:Show()
 end
 
+-- Two looks. "hdr": the map of the HdR Map window, the bosses are stops on a road. "blizzard": the game's own frame, and the
+-- letters come from the game too, so an addon that changes those changes the tracker with them.
+local GOLD, WHITE, SOFT = { 1, 0.82, 0 }, { 1, 1, 1 }, { 0.75, 0.75, 0.75 }
+local LOOKS = {
+    hdr = { road = true, ring = LINE, place = GREY, value = INK, label = GREY, count = ORANGE, done = U.DIM, icon = GREY },
+    blizzard = { ring = { 0.55, 0.45, 0.25 }, place = GOLD, value = WHITE, label = GOLD, count = WHITE, done = { 0.5, 0.5, 0.5 }, icon = SOFT },
+}
+local SHAPES = { panel = true, list = true, bar = true }
+local function Skin() return LOOKS[DB().trackerLook] and DB().trackerLook or "hdr" end
+local function Shape() return SHAPES[DB().trackerShape] and DB().trackerShape or "panel" end
+local look
+
+local function Letters(t, size, color, font)
+    local game = not look.road and GameFontNormal and GameFontNormal.GetFont and GameFontNormal:GetFont()
+    if game then t:SetFont(game, math.max(10, size > 20 and size - 6 or size - 1), "") t:SetShadowColor(0, 0, 0, 1) t:SetShadowOffset(1, -1)
+    else
+        if not t:SetFont(font or U.REGULAR, size, "") then t:SetFont(STANDARD_TEXT_FONT, size - 2, "") end
+        t:SetShadowOffset(0, 0)
+    end
+    t:SetTextColor(color[1], color[2], color[3])
+end
+
 local function Circle(parent, size, layer, sub)
     local t = parent:CreateTexture(nil, layer, nil, sub)
     t:SetSize(size, size)
@@ -270,10 +294,9 @@ end
 local function Face(i)
     local b = faces[i]
     if b then return b end
-    b = CreateFrame("Button", nil, win)
+    b = CreateFrame("Button", nil, win.body)
     faces[i] = b
-    b.ring = Circle(b, 10, "BACKGROUND", 0)                      -- green: a rare one that is here
-    b.ring:SetColorTexture(LIVE[1], LIVE[2], LIVE[3])
+    b.ring = Circle(b, 10, "BACKGROUND", 0)                      -- green and apart from the face: a rare one that is here
     b.edge = Circle(b, 10, "BACKGROUND", 1)
     b.edge:SetColorTexture(BACK[1], BACK[2], BACK[3])
     b.back = Circle(b, 10, "BACKGROUND", 2)
@@ -283,11 +306,14 @@ local function Face(i)
     b.skull:SetPoint("CENTER")
     b.pic = Circle(b, 10, "ARTWORK", 0)
     b.dark = Circle(b, 10, "ARTWORK", 1)
-    b.dark:SetColorTexture(0, 0, 0, 0.65)
+    b.dark:SetColorTexture(0, 0, 0, 0.6)
     b.x = b:CreateTexture(nil, "OVERLAY")
     b.x:SetTexture(DIR .. "i_dead")
     b.x:SetVertexColor(MISS[1], MISS[2], MISS[3])
     b.x:SetPoint("CENTER")
+    b.name, b.note = U.Text(b, 14), U.Text(b, 12)                -- only in the list
+    b.name:SetPoint("LEFT", b, "RIGHT", 10, 0)
+    b.name:SetWordWrap(false)
     b:RegisterForClicks("RightButtonUp")
     b:SetScript("OnClick", function()
         if not run or not b.o then return end
@@ -307,16 +333,14 @@ end
 local function Paint(b, o, size)
     b.o = o
     b:SetSize(size, size)
-    b.ring:SetSize(size + 8, size + 8)
-    b.edge:SetSize(size + 4, size + 4)
     b.skull:SetSize(size * 0.55, size * 0.55)
-    b.x:SetSize(size * 0.72, size * 0.72)
+    b.x:SetSize(size * 0.66, size * 0.66)
     for _, t in ipairs({ b.back, b.pic, b.dark }) do t:SetSize(size, size) end
-    local s = Status(o)
-    local look = o.n ~= 0 and FaceOf(o)
-    if look ~= b.look or o.n ~= b.n then
-        b.look, b.n = look, o.n
-        b.has = look and SetPortraitTextureFromCreatureDisplayID and pcall(SetPortraitTextureFromCreatureDisplayID, b.pic, look) or false
+    local s, at = Status(o)
+    local known = o.n ~= 0 and FaceOf(o)
+    if known ~= b.known or o.n ~= b.n then
+        b.known, b.n = known, o.n
+        b.has = known and SetPortraitTextureFromCreatureDisplayID and pcall(SetPortraitTextureFromCreatureDisplayID, b.pic, known) or false
     end
     if o.n == 0 and stranger then
         b.has = pcall(SetPortraitTexture, b.pic, stranger)
@@ -324,51 +348,231 @@ local function Paint(b, o, size)
     end
     b.pic:SetShown(b.has)
     b.skull:SetShown(not b.has)
-    b.pic:SetDesaturated(s == "unseen")
+    b.pic:SetDesaturated(s == "unseen" or s == "dead")
     b.pic:SetAlpha(s == "unseen" and 0.4 or 1)
     b.skull:SetAlpha(s == "unseen" and 0.3 or 0.8)
-    b.ring:SetShown(s == "up")
+    local ring = s == "up" and LIVE or look.ring
+    b.ring:SetColorTexture(ring[1], ring[2], ring[3])
+    b.ring:SetSize(size + (s == "up" and 7 or 4), size + (s == "up" and 7 or 4))
+    b.edge:SetSize(size + 3, size + 3)
     b.edge:SetShown(s == "up")
     b.dark:SetShown(s == "dead")
     b.x:SetShown(s == "dead")
+    b.name:Hide()
+    b.note:Hide()
     b:Show()
+    return s, at
+end
+
+-- A piece of the road between two stops: orange behind you
+local roads, paved = {}, 0
+local function Road(x, y, w, h, done)
+    if not look.road then return end
+    paved = paved + 1
+    local t = roads[paved] or win.body:CreateTexture(nil, "BACKGROUND")
+    roads[paved] = t
+    local c = done and ORANGE or LINE
+    t:SetColorTexture(c[1], c[2], c[3], done and 0.85 or 1)
+    t:ClearAllPoints()
+    t:SetPoint("TOPLEFT", x, -y)
+    t:SetSize(w, h)
+    t:Show()
+end
+
+local used = 0
+local function Stop(o, x, y, size)
+    used = used + 1
+    local b = Face(used)
+    local s, at = Paint(b, o, size)
+    b:ClearAllPoints()
+    b:SetPoint("TOPLEFT", x, -y)
+    return b, s, at
+end
+
+-- Stops in rows. With a road it turns at the end of a row and comes back, like a path on a map. Returns the height.
+local function Trail(list, x, y, size, gap, per, road)
+    road = road and look.road
+    for i, o in ipairs(list) do
+        local row, col = math.floor((i - 1) / per), (i - 1) % per
+        if road and row % 2 == 1 then col = per - 1 - col end
+        local px, py = x + col * (size + gap), y + row * (size + gap)
+        local _, s = Stop(o, px, py, size)
+        if road and list[i + 1] then
+            local mid = size / 2 - 1
+            if i % per == 0 then Road(px + mid, py + size, 2, gap, s == "dead")
+            else Road(row % 2 == 1 and px - gap or px + size, py + mid, gap, 2, s == "dead") end
+        end
+    end
+    return math.ceil(#list / per) * (size + gap) - gap
+end
+
+local function At(t, point, x, y)
+    t:ClearAllPoints()
+    t:SetPoint(point, x, y)
+    t:Show()
+end
+local function WidthOf(t)
+    local w = Plain(t:GetStringWidth())
+    return type(w) == "number" and w or 60
+end
+local function Hair(i, x, y, w, h)
+    At(win.hairs[i], "TOPLEFT", x, -y)
+    win.hairs[i]:SetSize(w, h)
+end
+
+-- The top of the panel and of the list: the place and the time, on a piece of map. Returns where the rest begins.
+local function Top(w, high, size)
+    Letters(win.place, 13, look.place, U.MEDIUM)
+    Letters(win.clock, size, look.value, U.LIGHT)
+    Letters(win.count, 18, look.count, U.LIGHT)
+    At(win.place, "TOPLEFT", PAD, -13)
+    win.place:SetWidth(w - PAD * 2 - 66)                         -- the buttons come there
+    At(win.clock, "TOPLEFT", PAD - 1, -28)
+    At(win.count, "TOPRIGHT", -PAD, -high + 27)
+    Hair(1, 1, high, w - 2, 1)
+    if look.road then
+        win.land:SetSize(w - 2, high - 1)
+        win.land:SetTexCoord(0, 0.882, 0.25, 0.25 + 0.746 * high / (w * 0.29))
+        win.land:Show()
+        for i, t in ipairs(win.ticks) do
+            local k = (i - 1) % 9 + 1
+            At(t, "TOPLEFT", w * k / 10, i > 9 and -high + (k == 5 and 8 or 5) or -1)
+            t:SetSize(1, k == 5 and 8 or 5)
+        end
+    end
+    if DB().trackerNoStats then return high end
+    At(win.xp, "TOPLEFT", PAD, -high - 9)
+    At(win.loot, "TOPRIGHT", -PAD, -high - 9)
+    Hair(2, PAD, high + 33, w - PAD * 2, 1)
+    return high + 34
 end
 
 local UNKNOWN = { n = 0, name = "A rare monster" }
+local DRAW = {}
+function DRAW.panel(rare)
+    local w, many = 300, #bosses > 10
+    local y = Top(w, 76, 34) + 14
+    y = y + Trail(bosses, PAD, y, many and 36 or 44, many and 10.4 or 12, many and 6 or 5, true)
+    if #rare > 0 then
+        At(win.rare, "TOPLEFT", PAD, -y - 28)
+        y = y + 18 + Trail(rare, PAD + 48, y + 18, 34, 12, 5)
+    end
+    return w, y + PAD
+end
+
+function DRAW.list(rare)
+    local w, many = 268, #bosses > 10
+    local y, size, step = Top(w, 64, 26) + 10, many and 20 or 26, many and 25 or 34
+    local function Rows(list, road)
+        for i, o in ipairs(list) do
+            local b, s, at = Stop(o, PAD, y, size)
+            local c = (s == "dead" or s == "unseen") and look.done or look.value
+            Letters(b.name, many and 13 or 14, c)
+            b.name:SetText(o.name)
+            b.name:SetWidth(w - PAD * 2 - size - 10 - (road and 44 or 62))
+            b.name:Show()
+            local word = s == "dead" and Clock(at) or s == "up" and "spawned" or s == "unseen" and "not seen" or ""
+            Letters(b.note, 12, s == "up" and LIVE or look.done)
+            b.note:SetText(word)
+            b.note:ClearAllPoints()
+            b.note:SetPoint("RIGHT", b, "LEFT", w - PAD * 2, 0)
+            b.note:Show()
+            if road and list[i + 1] then Road(PAD + size / 2 - 1, y + size, 2, step - size, s == "dead") end
+            y = y + step
+        end
+    end
+    Rows(bosses, true)
+    if #rare > 0 then
+        Hair(3, PAD, y + 1, w - PAD * 2, 1)
+        y = y + 11
+        Rows(rare)
+    end
+    return w, y + 6
+end
+
+function DRAW.bar(rare)
+    local size, gap, per = 34, 10, 10
+    local lines = math.max(1, math.ceil(#bosses / per), math.ceil(#rare / 5))
+    local h = math.max(58, lines * (size + gap) + 14)
+    Letters(win.place, 12, look.place, U.MEDIUM)
+    Letters(win.clock, 26, look.value, U.LIGHT)
+    Letters(win.count, 16, look.count, U.LIGHT)
+    win.place:SetWidth(128)
+    At(win.place, "LEFT", PAD, 15)
+    At(win.clock, "LEFT", PAD - 1, -7)
+    At(win.count, "LEFT", PAD + 90, -9)
+    local x = PAD + 128 + 14
+    Hair(1, x, 12, 1, h - 24)
+    x = x + 15
+    local function Part(list, road)
+        local rows, cut = math.ceil(#list / per), road and per or 5
+        rows = math.ceil(#list / cut)
+        Trail(list, x, (h - rows * (size + gap) + gap) / 2, size, gap, cut, road)
+        x = x + math.min(cut, #list) * (size + gap) - gap + 15
+    end
+    Part(bosses, true)
+    if #rare > 0 then
+        Hair(2, x, 12, 1, h - 24)
+        x = x + 15
+        Part(rare)
+    end
+    if not DB().trackerNoStats then
+        Hair(3, x, 12, 1, h - 24)
+        x = x + 14
+        At(win.xp, "LEFT", x, 10)
+        At(win.loot, "LEFT", x, -10)
+        x = x + math.max(74, WidthOf(win.xp), WidthOf(win.loot)) + PAD
+    end
+    return x + 10, h                                             -- 10: the buttons stand in that corner
+end
+
 local function Draw()
     dirty = false
-    win.title:SetText(win.place or ns.Dungeons[run.map].name)
-    win.xp:SetText(Thousands(run.xp))
-    win.loot:SetText(Coins(run.loot))
-    local many = #bosses > 10
-    local size, per = many and 40 or 49, many and 6 or 5
-    local used, y = 0, 100
-    local function Rows(list)
-        for i, o in ipairs(list) do
-            used = used + 1
-            local b = Face(used)
-            Paint(b, o, size)
-            b:ClearAllPoints()
-            b:SetPoint("TOPLEFT", PAD + (i - 1) % per * (size + GAP), -y - math.floor((i - 1) / per) * (size + GAP))
-        end
-        y = y + math.ceil(#list / per) * (size + GAP)
+    look = LOOKS[Skin()]
+    local f, clear = win, DB().trackerBack or 0.95
+    f.fill(BACK, look.road and clear or 0)
+    f.rim(LINE, look.road and clear or 0)
+    f.game:SetShown(not look.road)
+    if f.game.SetBackdropColor then
+        f.game:SetBackdropColor(0.06, 0.06, 0.07, clear)
+        f.game:SetBackdropBorderColor(0.8, 0.75, 0.6, clear)
     end
-    Rows(bosses)
-    local extra = {}
-    for i, r in ipairs(rares) do extra[i] = r end
-    if run.rare[0] then extra[#extra + 1] = UNKNOWN end
-    win.rare:SetShown(#extra > 0)
-    if #extra > 0 then
-        win.rare:ClearAllPoints()
-        win.rare:SetPoint("TOPLEFT", PAD, -y - 3)
-        y = y + 28
-        Rows(extra)
+    f.land:Hide()
+    for _, t in ipairs(f.ticks) do t:Hide() end
+    for _, t in ipairs(f.hairs) do
+        t:Hide()
+        local c = look.road and LINE or look.ring
+        t:SetColorTexture(c[1], c[2], c[3], look.road and 1 or 0.6)
     end
+    for _, t in ipairs({ f.xp, f.loot, f.rare }) do t:Hide() end
+    for _, b in ipairs(f.buttons) do b.Paint() end
+    Letters(f.xp, 14, look.value)
+    Letters(f.loot, 14, look.value)
+    Letters(f.rare, 13, look.label)
+    f.place:SetText(run.place or ns.Dungeons[run.map].name)
+    local c = look.label
+    f.xp:SetText(("|cff%02x%02x%02xXP|r "):format(c[1] * 255, c[2] * 255, c[3] * 255) .. Thousands(run.xp))
+    f.loot:SetText(Coins(run.loot))
+    local down = 0
+    for _, b in ipairs(bosses) do if run.dead[b.n] then down = down + 1 end end
+    f.count:SetText(down .. "|cff8a8d95 / " .. #bosses .. "|r")
+    local rare = {}
+    if not DB().trackerNoRare then
+        for i, r in ipairs(rares) do rare[i] = r end
+        if run.rare[0] then rare[#rare + 1] = UNKNOWN end
+    end
+    used, paved = 0, 0
+    f:SetSize(DRAW[Shape()](rare))
     for i = used + 1, #faces do faces[i]:Hide() end
-    win:SetHeight(y - GAP + PAD)
+    for i = paved + 1, #roads do roads[i]:Hide() end
+    f.Place()
 end
 
 -- The window on the second monitor looks at the minimap on this screen: nothing may lie on it.
+local function Spot()                                            -- every shape has its own place
+    DB().trackerAt = DB().trackerAt or {}
+    return DB().trackerAt
+end
 local function OffMinimap()
     if not Minimap or not Plain(Minimap:IsVisible()) then return end
     local l, b, w, h = Minimap:GetScaledRect()
@@ -378,7 +582,7 @@ local function OffMinimap()
     if l2 >= l + w or l2 + w2 <= l or b2 >= b + h or b2 + h2 <= b then return end
     local s = UIParent:GetEffectiveScale()
     local x = l - w2 - 12 >= 0 and l - w2 - 12 or l + w + 12     -- to the left of it, or to the right where there is no room
-    DB().trackerX, DB().trackerY = x / s, (b2 + h2) / s
+    Spot()[Shape()] = { x / s, (b2 + h2) / s }
     win.Place()
 end
 
@@ -390,25 +594,49 @@ local function Build()
     f:SetClampedToScreen(true)
     f:SetMovable(true)
     f:EnableMouse(true)
-    f:SetSize(WIDTH, 200)
-    U.Rounded(f, "BACKGROUND", "r_fill", -8)(BACK, 0.94)
-    U.Rounded(f, "BORDER", "r_line")(LINE)
+    f:SetSize(300, 200)
+    f.fill = U.Rounded(f, "BACKGROUND", "r_fill", -8)
+    f.rim = U.Rounded(f, "BORDER", "r_line")
+    f.game = CreateFrame("Frame", nil, f, BackdropTemplateMixin and "BackdropTemplate" or nil)
+    f.game:SetAllPoints()
+    f.game:SetFrameLevel(f:GetFrameLevel() + 1)
+    if f.game.SetBackdrop then
+        f.game:SetBackdrop({ bgFile = "Interface\\Tooltips\\UI-Tooltip-Background", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+            tile = true, tileSize = 16, edgeSize = 16, insets = { left = 4, right = 4, top = 4, bottom = 4 } })
+    end
+    local body = CreateFrame("Frame", nil, f)
+    f.body = body
+    body:SetAllPoints()
+    body:SetFrameLevel(f:GetFrameLevel() + 2)
+    f.land = body:CreateTexture(nil, "BACKGROUND")
+    f.land:SetTexture(DIR .. "v_land")
+    f.land:SetPoint("TOPLEFT", 1, -1)
+    f.land:SetVertexColor(INK[1], INK[2], INK[3], 0.12)
+    f.ticks, f.hairs, f.buttons = {}, {}, {}
+    for i = 1, 18 do f.ticks[i] = U.Fill(body, "ARTWORK", INK, 0.28) end
+    for i = 1, 3 do f.hairs[i] = U.Fill(body, "ARTWORK", LINE) end
+    for _, k in ipairs({ "place", "clock", "count", "xp", "loot" }) do f[k] = U.Text(body, 14) end
+    f.rare = U.Text(body, 13, "Rare")
+    f.place:SetWordWrap(false)
     function f.Place()
-        local s = DB().trackerScale or 1
+        local s, at = DB().trackerScale or 1, Spot()[Shape()]
         f:SetScale(s)
+        if f.moving then return end
         f:ClearAllPoints()
-        if DB().trackerX then f:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", DB().trackerX / s, DB().trackerY / s)
-        else f:SetPoint("LEFT", UIParent, "LEFT", 24, 80) end
+        if at then f:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", at[1] / s, at[2] / s)
+        elseif Shape() == "bar" then f:SetPoint("TOP", UIParent, "TOP", 0, -90 / s)
+        else f:SetPoint("LEFT", UIParent, "LEFT", 24 / s, 60 / s) end
     end
     local function Keep()
         local s = f:GetScale()
         local x, y = Plain(f:GetLeft()), Plain(f:GetTop())
-        if x and y then DB().trackerX, DB().trackerY = x * s, y * s end
+        if x and y then Spot()[Shape()] = { x * s, y * s } end
     end
     function f.Drag(b)
         b:RegisterForDrag("LeftButton")
-        b:SetScript("OnDragStart", function() f:StartMoving() end)
+        b:SetScript("OnDragStart", function() f.moving = true f:StartMoving() end)
         b:SetScript("OnDragStop", function()
+            f.moving = false
             f:StopMovingOrSizing()
             f:SetUserPlaced(false)
             Keep()
@@ -417,67 +645,79 @@ local function Build()
         end)
     end
     f.Drag(f)
-    f.title = U.Text(f, 16, "", INK, U.MEDIUM)
-    f.title:SetPoint("TOPLEFT", PAD, -14)
-    f.title:SetWidth(WIDTH - PAD * 2 - 56)
-    f.title:SetWordWrap(false)
+    -- the buttons and the corner only show while the mouse is on the tracker
     local function Button(icon, x, tip, click)
-        local b = CreateFrame("Button", nil, f)
-        b:SetSize(26, 26)
-        b:SetPoint("TOPRIGHT", x, -9)
-        local t = U.Picture(b, icon, 14, GREY)
+        local b = CreateFrame("Button", nil, body)
+        b:SetSize(20, 20)
+        b:SetPoint("TOPRIGHT", x, -7)
+        b:SetFrameLevel(body:GetFrameLevel() + 6)
+        local t = U.Picture(b, icon, 12, GREY)
         t:SetPoint("CENTER")
+        function b.Paint() local c = b.over and WHITE or look.icon t:SetVertexColor(c[1], c[2], c[3]) end
         b:SetScript("OnEnter", function()
-            t:SetVertexColor(1, 1, 1)
+            b.over = true
+            b.Paint()
             GameTooltip:SetOwner(b, "ANCHOR_RIGHT")
             GameTooltip:SetText(tip, 1, 1, 1)
             GameTooltip:Show()
         end)
-        b:SetScript("OnLeave", function() t:SetVertexColor(GREY[1], GREY[2], GREY[3]) GameTooltip:Hide() end)
+        b:SetScript("OnLeave", function() b.over = false b.Paint() GameTooltip:Hide() end)
         b:SetScript("OnClick", click)
+        f.buttons[#f.buttons + 1] = b
     end
-    Button("i_reset", -36, "Start again from zero", function()
-        if not run then return end
+    Button("i_reset", -46, "Start again from zero", function()
+        if not run or run.sample then return end
         run = NewRun(run.map)
         ns.Killed, stranger, dirty = run.dead, nil, true
     end)
-    Button("i_close", -10, "Hide. /hdrmap tracker brings it back", function() SlashCmdList.HDRMAPMOD("tracker") end)
-    for _, v in ipairs({ { "clock", "Time", 0 }, { "xp", "Mobs XP", 92 }, { "loot", "Loot value", 190 } }) do
-        U.Text(f, 13, v[2], GREY):SetPoint("TOPLEFT", PAD + v[3], -40)
-        f[v[1]] = U.Text(f, 20, "0", INK, U.LIGHT)
-        f[v[1]]:SetPoint("TOPLEFT", PAD + v[3], -56)
-    end
-    local line = U.Fill(f, "ARTWORK", LINE)
-    line:SetPoint("TOPLEFT", PAD, -88)
-    line:SetPoint("TOPRIGHT", -PAD, -88)
-    line:SetHeight(1)
-    f.rare = U.Text(f, 13, "Rare", GREY)
+    Button("i_menu", -27, "How it looks", function() ns.OpenMenu("tracker") end)
+    Button("i_close", -8, "Hide. /hdrmap tracker brings it back", function() SlashCmdList.HDRMAPMOD("tracker") end)
     -- the corner: pull it to make the window bigger or smaller
-    local grip = CreateFrame("Button", nil, f)
-    grip:SetSize(16, 16)
+    local grip = CreateFrame("Button", nil, body)
+    f.buttons[#f.buttons + 1] = grip
+    function grip.Paint() end
+    grip:SetSize(14, 14)
     grip:SetPoint("BOTTOMRIGHT", -3, 3)
+    grip:SetFrameLevel(body:GetFrameLevel() + 6)
     local t = grip:CreateTexture(nil, "ARTWORK")
     t:SetTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Up")
     t:SetAllPoints()
-    t:SetAlpha(0.5)
+    t:SetAlpha(0.6)
     grip:SetScript("OnMouseDown", function()
         Keep()
-        local left = (DB().trackerX or 0) * UIParent:GetEffectiveScale()
+        local at, wide = Spot()[Shape()], Plain(f:GetWidth())
+        if not at or not wide then return end
         grip:SetScript("OnUpdate", function()
-            local wide = ((GetCursorPosition()) - left) / UIParent:GetEffectiveScale()
-            DB().trackerScale = math.max(0.6, math.min(1.6, wide / WIDTH))
+            local x = (GetCursorPosition()) / UIParent:GetEffectiveScale() - at[1]
+            DB().trackerScale = math.max(0.6, math.min(1.6, x / wide))
             f.Place()
         end)
     end)
     local function Stop() grip:SetScript("OnUpdate", nil) end
     grip:SetScript("OnMouseUp", function() Stop() OffMinimap() end)
     grip:SetScript("OnHide", Stop)
-    f.Place()
+    function f.Hover()
+        local over = f:IsMouseOver() and true or false
+        if over == f.over then return end
+        f.over = over
+        for _, b in ipairs(f.buttons) do b:SetAlpha(over and 1 or 0) end
+    end
+    f.Hover()
 end
 
 -- On and off -----------------------------------------------------------------------------------------------------------
 
 function ns.TrackerOn() return not DB().noTracker end
+-- For its page in the window: after a setting changed, and while that page is open, when a made-up run stands on the screen.
+ns.TrackerShape, ns.TrackerLook = Shape, Skin
+function ns.TrackerChanged() dirty = true end
+local sample, trying = nil, false
+function ns.TrackerTry(on) trying = on end
+local function Sample()
+    sample = sample or { map = 2970, place = "The Drowned City", xp = 12480, loot = 18420, dead = { [1] = 372, [2] = 880 }, rare = { [1] = 640, [2] = "up" }, sample = true }
+    sample.start, sample.seen = time() - 1121, time()
+    return sample
+end
 function ns.TrackerToggle()
     DB().noTracker = not DB().noTracker or nil
     dirty = true
@@ -505,7 +745,7 @@ host:SetScript("OnEvent", function(_, event, ...)
         local name = text and old and not run and text:match(RESET)
         -- the name the game gave the dungeon when you were in it, in your language
         if name and name == old.place then DB().run = nil end
-    elseif run then EVENTS[event](...) end
+    elseif run and not run.sample then EVENTS[event](...) end
 end)
 
 local function Here()
@@ -524,13 +764,15 @@ host:SetScript("OnUpdate", function(_, dt)
     last = 0
     local now = GetTime()
     local iid, place = Here()
-    if (run and run.map) ~= iid then
+    local try = trying and not iid
+    if (run and run.map) ~= (iid or try and 2970 or nil) or run and (run.sample or false) ~= try then
         if run then Leave() end
         stranger = nil
-        if iid then Enter(iid) end
+        if iid then Enter(iid) elseif try then Enter(2970, Sample()) end
     end
-    if run then
-        run.seen, run.place = time(), place or run.place
+    if iid then
+        if place and run.place ~= place then run.place, dirty = place, true end
+        run.seen = time()
         if now >= lookAt then
             lookAt = now + 0.4
             for _, u in ipairs(UNITS) do Look(u) end
@@ -545,10 +787,13 @@ host:SetScript("OnUpdate", function(_, dt)
     if show and not win then Build() end
     if show ~= shown and win then
         shown = show
-        if show then win.place, dirty = place, true end
+        if show then dirty = true end
         win:SetShown(show)
     end
     if not show then return end
+    local strata = run.sample and "DIALOG" or "LOW"              -- the example stands over the settings
+    if win.strata ~= strata then win.strata = strata win:SetFrameStrata(strata) end
+    win.Hover()
     Learn(now)
     if dirty then
         Draw()

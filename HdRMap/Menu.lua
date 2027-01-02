@@ -113,8 +113,8 @@ local function Switch(parent, get, set)
 end
 
 -- The tracker is drawn with the same blocks.
-ns.UI = { Text = Text, Fill = Fill, Picture = Picture, Rounded = Rounded, LIGHT = LIGHT, MEDIUM = MEDIUM,
-    BACK = BACK, LINE = LINE, INK = INK, GREY = GREY, ORANGE = ORANGE, LIVE = LIVE, MISS = MISS }
+ns.UI = { Text = Text, Fill = Fill, Picture = Picture, Rounded = Rounded, LIGHT = LIGHT, REGULAR = REGULAR, MEDIUM = MEDIUM,
+    BACK = BACK, LINE = LINE, INK = INK, GREY = GREY, DIM = DIM, ORANGE = ORANGE, LIVE = LIVE, MISS = MISS }
 
 -- Two words, one of them chosen
 local function Choice(parent, list, get, set)
@@ -469,7 +469,7 @@ local W, H, TOP, SIDE, TALL = 760, 580, 60, 24, 214   -- TOP: the bar with the t
 local IN = W - SIDE * 2
 local HALF = (IN - 40) / 2
 local pages, page = {}, "home"
-local TABS = { { "home", "Home" }, { "quick", "Quick menu" }, { "keys", "Keys" }, { "guide", "Guide" } }
+local TABS = { { "home", "Home" }, { "quick", "Quick menu" }, { "tracker", "Tracker" }, { "keys", "Keys" }, { "guide", "Guide" } }
 
 local function Page(id)
     local f = CreateFrame("Frame", nil, menu)
@@ -732,6 +732,46 @@ local function QuickPage()
     end
 end
 
+local function TrackerPage()
+    local f = Page("tracker")
+    local ROW = 58
+    local function Row(i, title, about, last)
+        local r = CreateFrame("Frame", nil, f)
+        r:SetSize(IN, ROW)
+        r:SetPoint("TOPLEFT", SIDE - 1, -10 - (i - 1) * ROW)
+        if not last then Under(r) end
+        Two(r, title, about, 0)
+        return r
+    end
+    local function Set(key, v) DB()[key] = v ns.TrackerChanged() end
+    Switch(Row(1, "Tracker", "In dungeons: time, XP, loot, bosses and rare monsters"), ns.TrackerOn, function() Run("tracker") end):SetPoint("RIGHT")
+    Choice(Row(2, "Shape", "Each one remembers where you put it"), { { "panel", "Panel" }, { "list", "List" }, { "bar", "Bar" } }, ns.TrackerShape,
+        function(v) Set("trackerShape", v ~= "panel" and v or nil) end):SetPoint("RIGHT")
+    Choice(Row(3, "Look", "Like this window, or like the game's own"), { { "hdr", "HdR Map" }, { "blizzard", "Blizzard" } }, ns.TrackerLook,
+        function(v) Set("trackerLook", v ~= "hdr" and v or nil) end):SetPoint("RIGHT")
+    local function Line(i, title, about, key, low, high, usual)
+        local r = Row(i, title, about)
+        local value = Text(r, 14, "", GREY)
+        value:SetPoint("RIGHT")
+        Slide(r, 220, low, high, 0.05, function() return DB()[key] or usual end, function(v) Set(key, v) end):SetPoint("RIGHT", -56, 0)
+        OnRefresh(function() value:SetText(math.floor((DB()[key] or usual) * 100 + 0.5) .. "%") end)
+    end
+    Line(4, "Size", "Or pull its lower right corner", "trackerScale", 0.6, 1.6, 1)
+    Line(5, "Background", "How much of the game shows through", "trackerBack", 0, 1, 0.95)
+    Switch(Row(6, "Rare monsters", "Green ring: one is near you"), function() return not DB().trackerNoRare end,
+        function(on) Set("trackerNoRare", not on or nil) end):SetPoint("RIGHT")
+    Switch(Row(7, "XP and loot", "XP from monsters, and what the loot sells for at a vendor", true), function() return not DB().trackerNoStats end,
+        function(on) Set("trackerNoStats", not on or nil) end):SetPoint("RIGHT")
+    Text(f, 13, "The tracker is on the screen while this page is open. Drag it where you like.", GREY):SetPoint("BOTTOMLEFT", SIDE - 1, 22)
+    Link(f, "Reset", GREY, function()
+        for _, k in ipairs({ "trackerShape", "trackerLook", "trackerScale", "trackerBack", "trackerNoRare", "trackerNoStats", "trackerAt" }) do DB()[k] = nil end
+        ns.TrackerChanged()
+        Refresh()
+    end, 13):SetPoint("BOTTOMRIGHT", -SIDE + 7, 16)
+    f:SetScript("OnShow", function() ns.TrackerTry(true) end)
+    f:SetScript("OnHide", function() ns.TrackerTry(false) end)
+end
+
 local function KeysPage()
     local f = Page("keys")
     local HELP = "Click a key, then press the new one. Ctrl, Alt and Shift work too. Esc cancels."
@@ -896,7 +936,7 @@ local function Build()
     close:SetScript("OnEnter", function() x:SetVertexColor(1, 1, 1) end)
     close:SetScript("OnLeave", function() x:SetVertexColor(GREY[1], GREY[2], GREY[3]) end)
     close:SetScript("OnClick", function() f:Hide() end)
-    HomePage() QuickPage() KeysPage() GuidePage()
+    HomePage() QuickPage() TrackerPage() KeysPage() GuidePage()
     -- the tabs, in the middle of the bar; an orange line under the open one
     local tabs, wide = {}, 0
     for i, t in ipairs(TABS) do
@@ -953,6 +993,7 @@ local function Open(id)
 end
 Toggle = function() if menu and menu:IsShown() then menu:Hide() else Open() end end
 ns.ToggleMenu = Toggle
+ns.OpenMenu = function(id) Open(id) end
 ns.ToggleQuick = QuickToggle
 function HdRMap_Toggle() Toggle() end   -- the game's own addon list next to the minimap
 
