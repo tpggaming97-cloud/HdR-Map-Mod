@@ -893,7 +893,7 @@ namespace MinimapMonitor2
 533|5|Naxxramas|Hub|535,332|
 533|6|Naxxramas|Frostwyrm Lair||14,566,451,566,472,Sapphiron;15,377,107,377,128,Kel'Thuzad
 2959|1|City of Dalaran|City of Dalaran||3,573,445,573,466,Arcane Anomaly;4,594,291,594,312,Arcanic Enigma;5,549,275,549,254,Unstable Sentinel;6,520,348,520,369,Fel Ancient;7,492,436,492,415,Mana Devourer;8,462,231,462,210,Shade of the Archmage
-2959|2|City of Dalaran|The Underbelly|188,559|1,538,342,538,363,Atrexis the Grave Knight;2,687,117,687,138,Lyn the Ignored
+2959|2|City of Dalaran|The Underbelly|132,83|1,536,357,536,378,Atrexis the Grave Knight;2,851,409,851,430,Lyn the Ignored
 2970|1|The Drowned City|The Drowned City|753,323|1,656,356,656,377,Zul'Alai;2,505,446,505,467,Var'Taka;3,538,255,538,276,Captain Dreadrise;4,390,352,390,373,Deathless Marrow;5,590,423,610,444,Primeval Elemental;6,284,354,284,333,Min'Loth the Serpent
 2974|1|Blackmaw Hold|Blackmaw Grove|296,410|1,448,446,448,467,Impaan the Imprisoner;3,594,385,594,406,Bonesnout the Unbroken
 2974|2|Blackmaw Hold|Festering Grotto||2,162,216,162,237,Withermaw
