@@ -47,39 +47,43 @@ C_AddOns = { GetAddOnMetadata = function() return "2" end }; C_ChatInfo = { Regi
 C_Map = { GetBestMapForUnit = function() return 1411 end, GetAreaInfo = function() end, GetPlayerMapPosition = function() return { x = 0.4, y = 0.6, GetXY = function() return 0.4, 0.6 end } end }
 local echo = print; print = function(...) log[#log + 1] = table.concat({ ... }, " ") end
 local ns = {}
-for _, f in ipairs({ "Dungeons.lua", "HdRMapMod.lua", "Menu.lua" }) do assert(loadfile(dir .. "/" .. f))("HdRMapMod", ns) end
-local function event(e) for _, w in ipairs(all) do if w.scripts.OnEvent and w ~= HdRMapModFrame then w.scripts.OnEvent(w, e) end end end
-event("PLAYER_LOGIN"); HdRMapModFrame.scripts.OnEvent(HdRMapModFrame, "PLAYER_ENTERING_WORLD"); for _, f in ipairs(timers) do f() end
-assert(HdRMapModMenu and shown[HdRMapModMenu], "no welcome on the first login")
+for _, f in ipairs({ "Dungeons.lua", "HdRMap.lua", "Menu.lua" }) do assert(loadfile(dir .. "/" .. f))("HdRMap", ns) end
+local function event(e) for _, w in ipairs(all) do if w.scripts.OnEvent and w ~= HdRMapFrame then w.scripts.OnEvent(w, e) end end end
+local off = {}
+C_AddOns.IsAddOnLoaded = function(n) return n == "HdRMapMod" and not off[n] end; C_AddOns.DisableAddOn = function(n) off[n] = true end
+HdRMapModDB = { quickKey = "ALT-K" }   -- what the old folder left behind
+event("PLAYER_LOGIN"); HdRMapFrame.scripts.OnEvent(HdRMapFrame, "PLAYER_ENTERING_WORLD"); for _, f in ipairs(timers) do f() end
+assert(off.HdRMapMod and not off.HdRMap and HdRMapModDB.quickKey == "ALT-K" and table.concat(log):find("/reload"), "the old folder is not left behind")
+assert(HdRMapMenu and shown[HdRMapMenu], "no welcome on the first login")
 local function under(w, root) while w do if w == root then return true end w = w.parent end end
 local clicks = 0
 local function everything()   -- three rounds over whatever can be used now
   for _ = 1, 3 do
     for i = 1, #all do
       local w = all[i]
-      if under(w, HdRMapModMenu) or HdRMapModQuick and under(w, HdRMapModQuick) or w == HdRMapModMinimapButton then
+      if under(w, HdRMapMenu) or HdRMapQuick and under(w, HdRMapQuick) or w == HdRMapMinimapButton then
         for _, s in ipairs({ "OnEnter", "OnMouseWheel", "OnValueChanged", "OnDragStart", "OnDragStop", "OnEditFocusGained", "OnEditFocusLost", "OnClick", "OnKeyDown", "OnLeave" }) do
           local f = w.scripts[s]
           if f then clicks = clicks + 1; f(w, s == "OnKeyDown" and "J" or s == "OnClick" and (clicks % 2 == 0 and "RightButton" or "LeftButton") or clicks % 3 - 1) end
         end
       end
     end
-    for _, w in ipairs(all) do if w.scripts.OnUpdate and w ~= HdRMapModFrame and shown[w] then w.scripts.OnUpdate(w, 0.3) end end
-    HdRMapModMenu:Show()
+    for _, w in ipairs(all) do if w.scripts.OnUpdate and w ~= HdRMapFrame and shown[w] then w.scripts.OnUpdate(w, 0.3) end end
+    HdRMapMenu:Show()
   end
 end
 everything(); combat = true; everything(); combat = false
 -- the key of the quick menu, held and tapped
 HdRMapModDB.quickHold = nil; HdRMapModDB.quickKey = "ALT-J"; HdRMapModDB.quickMouse = nil
-local quick = HdRMapModQuickButton.scripts.OnClick
-if HdRMapModQuick then HdRMapModQuick:Hide() end
-quick(nil, nil, true); assert(shown[HdRMapModQuick], "hold does not open"); quick(nil, nil, false); assert(not shown[HdRMapModQuick], "let go does not close")
-quick(nil, nil, true); down = true; HdRMapModQuick.scripts.OnUpdate(HdRMapModQuick, 0.1); down = false; HdRMapModQuick.scripts.OnUpdate(HdRMapModQuick, 0.1); assert(not shown[HdRMapModQuick], "stays open when the key is lost")
+local quick = HdRMapQuickButton.scripts.OnClick
+if HdRMapQuick then HdRMapQuick:Hide() end
+quick(nil, nil, true); assert(shown[HdRMapQuick], "hold does not open"); quick(nil, nil, false); assert(not shown[HdRMapQuick], "let go does not close")
+quick(nil, nil, true); down = true; HdRMapQuick.scripts.OnUpdate(HdRMapQuick, 0.1); down = false; HdRMapQuick.scripts.OnUpdate(HdRMapQuick, 0.1); assert(not shown[HdRMapQuick], "stays open when the key is lost")
 -- fights: keys are bound again only when that was asked for in a fight
 local b = binds; event("PLAYER_REGEN_ENABLED"); echo(binds == b and "keys are left alone after a fight: ok" or "FAIL: keys are bound again after every fight")
 -- a fight while a key is being chosen
 local waiting
-for _, w in ipairs(all) do if w.kind == "Button" and w.label and w.scripts.OnClick and under(w, HdRMapModMenu) then
+for _, w in ipairs(all) do if w.kind == "Button" and w.label and w.scripts.OnClick and under(w, HdRMapMenu) then
   w.scripts.OnClick(w, "LeftButton"); if w.on then waiting = w break end end end
 assert(waiting and waiting.keys, "no key page"); combat = true; event("PLAYER_REGEN_DISABLED"); combat = false
 echo(waiting.keys and "FAIL: the keyboard stays taken in a fight" or "the keyboard is given back in a fight: ok")

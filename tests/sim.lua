@@ -59,9 +59,9 @@ WorldMapFrame = { HookScript = function(_, _, f) onHide[#onHide + 1] = f end, Is
   EnumeratePinsByTemplate = function() local d = released; return function() if not d then d = true; return pin end end end }
 HdRMapModDB = { world = true }
 local ns = {}
-for _, f in ipairs({ "Dungeons.lua", "HdRMapMod.lua" }) do assert(loadfile(dir .. "/" .. f))("HdRMapMod", ns) end
+for _, f in ipairs({ "Dungeons.lua", "HdRMap.lua" }) do assert(loadfile(dir .. "/" .. f))("HdRMap", ns) end
 ns.PrintCommands = function() end; ns.ToggleMenu = function() end
-local strip = frames.HdRMapModFrame
+local strip = frames.HdRMapFrame
 -- the 130 blocks are the first textures the strip made: catch them through SetColorTexture order
 local order = {}
 local function dump(tag)
@@ -85,7 +85,7 @@ print("hash", ns.Hash("Ironclad Cove"))
 run("out", 1); open = true; run("zone-map", 15); open = false; run("closed", 1)
 inst = true; run("deadmines", 1)
 open = true; run("deadmines-M", 14)
-frames.HdRMapModPlan.scripts.OnMouseWheel(nil, -1); run("floor2", 14); open = false; run("closed", 1)
+frames.HdRMapPlan.scripts.OnMouseWheel(nil, -1); run("floor2", 14); open = false; run("closed", 1)
 -- room by hash: use a real one from the data
 local a = ns.Dungeons[36].areas[1]; local real = ns.Hash
 sub = "Ironclad Cove"; strip.scripts.OnEvent(strip, "CHAT_MSG_ADDON", "HdRMapMod", "36:2:500:400", "PARTY", "Friend-Home")
@@ -108,7 +108,7 @@ run("after", 400); open = true; run("after", 20); local before = #alphas; touche
 assert(#alphas == before and not next(touched), "zone map: arrows hidden again")
 print("open zone map is left alone: ok"); open = false
 -- with DungeonJournal: its map stays on M, its picture is copied without the dot, and the dot is sent live
-local plan, attached = frames.HdRMapModPlan, false
+local plan, attached = frames.HdRMapPlan, false
 hooksecurefunc = function(t, k, f) local old = t[k]; t[k] = function(...) old(...); f(...) end end
 ForeverDungeonJournal_NS = { IsWorldMapOverlayAttached = function() return attached end, RenderMapQuestPins = function() end }
 ForeverDungeonJournalDB = { smallMap = { on = false } }

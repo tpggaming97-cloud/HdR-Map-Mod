@@ -1,4 +1,4 @@
-"""Builds HdRMapMod/Dungeons.lua from DungeonPlanner's MIT data. Reads it as text/JSON only.
+"""Builds HdRMap/Dungeons.lua from DungeonPlanner's MIT data. Reads it as text/JSON only.
 usage: python3 -I build.py <DungeonPlanner folder> <output.lua>"""
 import json, re, glob, os, sys
 R, OUT = sys.argv[1], sys.argv[2]

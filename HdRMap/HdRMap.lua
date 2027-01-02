@@ -35,7 +35,7 @@ local function Say(text) print("|cfff2a154HdR Map|r: " .. text) end
 
 -- Strip ---------------------------------------------------------------------------------------------------------------
 
-local strip = CreateFrame("Frame", "HdRMapModFrame")
+local strip = CreateFrame("Frame", "HdRMapFrame")
 strip:SetFrameStrata("TOOLTIP")
 strip:SetFrameLevel(9000)
 strip:EnableMouse(false)
@@ -153,7 +153,7 @@ end
 
 -- Floor plan ----------------------------------------------------------------------------------------------------------
 
-local cover = CreateFrame("Frame", "HdRMapModPlan", UIParent)
+local cover = CreateFrame("Frame", "HdRMapPlan", UIParent)
 cover:SetFrameStrata("FULLSCREEN_DIALOG")
 cover:EnableMouse(true)
 cover:Hide()
@@ -772,7 +772,7 @@ end
 
 -- Group ---------------------------------------------------------------------------------------------------------------
 
-local PREFIX = "HdRMapMod"
+local PREFIX = "HdRMapMod"   -- the old name on purpose: group members with an older version still understand it
 local rooms = {}       -- [full name] = { iid, page, x, y, time } as members with this addon sent it
 local sentText, sentTime = nil, 0
 local groupBlocked = false   -- the game refuses messages between addons here
