@@ -301,11 +301,21 @@ end
 -- What the minimap shows on a floor of an old dungeon, whose plan is a drawn map (Rooms.lua). Inside, the minimap shows the rooms
 -- that are as high as the player, so there is a drawing for a few heights, next to each other: 1, 4 or 9 on the canvas, each with
 -- the borders of the plan. The window takes a picture of it once and looks for the minimap there.
+-- The plans of the new dungeons are the minimap's own pictures: one drawing, the same plan without the bosses and names on it.
+for _, d in pairs(ns.Dungeons) do
+    for _, p in ipairs(d.pages) do if p.pieces and p.box and not p.noart then p.slices = { "plan" } end end
+end
 local TILE = 1600 / 3
 local function SheetSide(p) return math.ceil(math.sqrt(#p.slices)) end
 local function DrawSheet(iid, page)
     local key = iid .. ":" .. page .. ":sheet"
     if drawn == key then return end
+    if ns.Dungeons[iid].pages[page].slices[1] == "plan" then
+        DrawPage(iid, page)
+        marks:Hide()
+        drawn = key
+        return
+    end
     drawn = key
     local dungeon = ns.Dungeons[iid]
     local p = dungeon.pages[page]
@@ -1224,7 +1234,7 @@ local function ScanStart()
         end
     end
     CopyStop()
-    Say("saving " .. #scan.list .. " pictures of the dungeon maps, about two and a half minutes. Keep the HdR Map program open (it switches to the map by itself) and do not cover the game. Type /hdrmap scan again to stop.")
+    Say("saving " .. #scan.list .. " pictures of the dungeon maps, about three minutes. Keep the HdR Map program open (it switches to the map by itself) and do not cover the game. Type /hdrmap scan again to stop.")
 end
 
 local function ScanStep(now)
