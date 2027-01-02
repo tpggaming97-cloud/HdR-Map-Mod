@@ -780,7 +780,7 @@ namespace MinimapMonitor2
     // deci bucata din minimap se cauta pe plan (corelatie normalizata, de la mic la mare). Jucatorul e in centrul minimapului.
     public class MiniFind
     {
-        public class Spot { public double X, Y, Score, Second; }   // X, Y: 0..1 pe plan; Second: cat de bun e urmatorul loc
+        public class Spot { public double X, Y, Score, Second;  public bool Weak; }   // X, Y: 0..1 pe plan; Second: cat de bun e urmatorul loc
 
         // O imagine in trei canale; W: cat de mult conteaza fiecare pixel.
         class Pic
@@ -1076,7 +1076,14 @@ namespace MinimapMonitor2
         static readonly double[] sure = new double[2];
         public double Ratio { get { return ratio; } }
 
+        DateTime sure1 = DateTime.MinValue, sure2 = DateTime.MinValue;   // ultima potrivire buna; ultima potrivire
         public Spot Find(Bitmap picture, double part, Spot near)
+        {
+            Spot o = Look(picture, part, near);
+            if (o != null) { sure2 = DateTime.UtcNow; if (!o.Weak) sure1 = sure2; }
+            return o;
+        }
+        Spot Look(Bitmap picture, double part, Spot near)
         {
             if (layers.Length == 0 || part <= 0.005 || part > 20) return null;
             Pic mini = Clean(FromBitmap(picture));
@@ -1095,6 +1102,16 @@ namespace MinimapMonitor2
                 }
                 on = layers[which];
                 if (Good(best, near, ratio)) { at = which; miss = 0; return best; }
+                if (near != null)
+                {
+                    // O clipa mai slaba (monstri, vraji, apa): tinem urma cat locul e la un pas de cel dinainte. Cautarea
+                    // pe tot etajul o face alt fir (MiniTrack), ca punctul sa nu stea pe loc pana se termina.
+                    double most = part * (0.03 + 0.08 * Math.Min(1, (DateTime.UtcNow - sure2).TotalSeconds));
+                    if (best == null || best.Score < 0.5 || (DateTime.UtcNow - sure1).TotalSeconds > 3) return null;
+                    double wx = (best.X - near.X) * on.plan.w / on.plan.h, wy = best.Y - near.Y;
+                    if (wx * wx + wy * wy > most * most) return null;
+                    at = which; best.Weak = true; return best;
+                }
                 // Oriunde pe etaj, cat incape in jumatate de secunda; data viitoare de unde am ramas.
                 for (int i = 0; i < layers.Length && (i == 0 || time.ElapsedMilliseconds < 500); i++)
                 {
@@ -1296,6 +1313,7 @@ namespace MinimapMonitor2
         double offX, offY, shotX, shotY;         // greseala addonului; unde credea ca suntem cand am copiat minimapul
         bool shotHad;
         DateTime good = DateTime.MinValue, next = DateTime.MinValue, since = DateTime.MinValue, back = DateTime.MinValue;
+        DateTime lively = DateTime.MinValue;     // pana cand credem ca se misca
 
         readonly Heading heading = new Heading();
         double turned; long turnedAt;            // incotro se uita jucatorul si cand am vazut asta (sub gate)
@@ -1333,6 +1351,7 @@ namespace MinimapMonitor2
                 string now = on == Key ? "" : on;
                 bool first = last == null || now != over;
                 if (now != over) { over = now; offX = offY = 0; }
+                if (first || Math.Abs(got.X - last.X) + Math.Abs(got.Y - last.Y) > 0.0002) lively = DateTime.UtcNow.AddSeconds(1);
                 last = got; good = DateTime.UtcNow;
                 if (shotHad && over == "")
                 {
@@ -1375,7 +1394,8 @@ namespace MinimapMonitor2
             shotX = x; shotY = y; shotHad = had;
             busy = true;
             // Cat nu ne gasim, tot mai rar: o cautare pe tot etajul costa mult mai mult.
-            next = DateTime.UtcNow.AddMilliseconds(age < 1.2 ? 120 : Math.Min(3000, 400 + 60 * Math.Min(age, (DateTime.UtcNow - since).TotalSeconds)));
+            // Din mers sau la intoarcere, cat de des se poate; stand pe loc, mai rar.
+            next = DateTime.UtcNow.AddMilliseconds(age < 1.2 ? (DateTime.UtcNow < lively ? 30 : 100) : Math.Min(3000, 400 + 60 * Math.Min(age, (DateTime.UtcNow - since).TotalSeconds)));
             MiniFind.Spot near = age < 3 ? last : null;
             string here = over != "" ? over : Key, other = "";
             double part = l.MiniPart, high, partHere = part, partOther = part;
@@ -1389,6 +1409,9 @@ namespace MinimapMonitor2
                 rest.Sort(delegate(string a, string b) { int d = Math.Abs(pages[a] - mine1) - Math.Abs(pages[b] - mine1); return d != 0 ? d : pages[a] - pages[b]; });
                 if (rest.Count > 0) other = rest[next1 % rest.Count];
             }
+            // Am pierdut urma: tot etajul il cauta celalalt fir, cat noi incercam mai departe langa ultimul loc.
+            bool again = other == "" && near != null && age > 0.5;
+            if (again) { other = here; hits = 0; }
             if (here != Key && floors.TryGetValue(here, out high) && high > 0 && ownHeight > 0) partHere = part * ownHeight / high;
             if (other != "" && other != Key && floors.TryGetValue(other, out high) && high > 0) partOther = part * ownHeight / high;
             int mine; lock (gate) mine = turn;
@@ -1403,8 +1426,8 @@ namespace MinimapMonitor2
                     {
                         Ready(scout, ref scoutKey, other);
                         MiniFind.Spot o = scout.Sweep(copy, partOther);
-                        if (o == null) { hits = 0; next1++; }
-                        else if (++hits >= 2)
+                        if (o == null) { hits = 0; if (!again) next1++; }
+                        else if (again || ++hits >= 2)
                         {
                             hits = 0;
                             lock (gate) if (mine == turn) { turn++; swap = true; found = o; foundOn = other; fresh = true; }
@@ -1419,7 +1442,7 @@ namespace MinimapMonitor2
                 try
                 {
                     double look = heading.Read(shot);
-                    lock (gate) if (!double.IsNaN(look)) { turned = look; turnedAt = DateTime.UtcNow.Ticks; }
+                    lock (gate) if (!double.IsNaN(look)) { if (Math.Abs((look - turned + 540) % 360 - 180) > 2) lively = DateTime.UtcNow.AddSeconds(1); turned = look; turnedAt = DateTime.UtcNow.Ticks; }
                     Ready(finder, ref finderKey, here);
                     MiniFind.Spot s = finder.Find(shot, partHere, near);
                     lock (gate) { if (mine == turn && s != null) { found = s; foundOn = here; fresh = true; } }
@@ -1923,15 +1946,19 @@ namespace MinimapMonitor2
         }
 
         // Sageata aluneca spre pozitia noua, ca sa nu sara.
+        DateTime moved = DateTime.MinValue, movedNow = DateTime.MinValue;
         void MoveArrow()
         {
+            moved = movedNow; movedNow = DateTime.UtcNow;
             double dx = link.X - ax, dy = link.Y - ay;
             double turn = ((link.Facing - facing) % 360 + 540) % 360 - 180;
             if (!arrow || Math.Abs(dx) + Math.Abs(dy) > 0.05) { ax = link.X; ay = link.Y; facing = link.Facing; arrow = true; Invalidate(); return; }
             if (Math.Abs(dx) + Math.Abs(dy) < 0.00005 && Math.Abs(turn) < 0.5) return;
             // DungeonJournal isi netezeste singur punctul; in rest o netezire scurta.
-            double k = Journal ? 1 : 0.5;
-            ax += dx * k; ay += dy * k; facing += turn * 0.5;
+            // Dupa minimap vine un loc nou de cateva ori pe secunda: alunecam spre el, sa nu sara.
+            double dt = Math.Min(0.2, (DateTime.UtcNow - moved).TotalSeconds), slide = 1 - Math.Exp(-dt / 0.09);
+            double k = !Journal ? 0.5 : link.Mini ? slide : 1;
+            ax += dx * k; ay += dy * k; facing += turn * (Journal && link.Mini ? slide : 0.5);
             Invalidate();
         }
 
