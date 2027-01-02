@@ -2559,7 +2559,6 @@ namespace MinimapMonitor2
                 }
                 if (m.Msg == 0xA3) { ToggleFull(); return; } // dublu click pe fereastra mutabila
                 if (m.Msg == 0x231) sizing = true;
-                if (m.Msg == 0x214) { KeepAspect(ref m); return; }
             }
             base.WndProc(ref m);
             if (m.Msg == 0x232 && mode == Mode.Menu)
@@ -2576,23 +2575,6 @@ namespace MinimapMonitor2
                 UpdateThumb();
                 Invalidate();
             }
-        }
-
-        // La redimensionare pastreaza proportiile hartii, ca sa nu apara benzi goale.
-        void KeepAspect(ref Message m)
-        {
-            m.Result = new IntPtr(1);
-            if (Dungeon || mapImage == null || zoom != 1) return;
-            RECT q = (RECT)Marshal.PtrToStructure(m.LParam, typeof(RECT));
-            double aspect = (double)mapImage.Width / mapImage.Height;
-            int grip = m.WParam.ToInt32();   // 3 sus, 6 jos, 4-5 colturi sus; restul: laterale si colturi jos
-            if (grip == 3 || grip == 6) q.Right = q.Left + (int)Math.Round((q.Bottom - q.Top) * aspect);
-            else
-            {
-                int h = (int)Math.Round((q.Right - q.Left) / aspect);
-                if (grip == 4 || grip == 5) q.Top = q.Bottom - h; else q.Bottom = q.Top + h;
-            }
-            Marshal.StructureToPtr(q, m.LParam, false);
         }
 
         protected override void OnResize(EventArgs e)
