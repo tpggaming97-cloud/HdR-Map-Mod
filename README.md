@@ -9,7 +9,8 @@ Are două părți, și îți trebuie amândouă:
 | Fișier | Ce face |
 | --- | --- |
 | `HdRMapMod/` | Addonul din joc (Interface 16001). Doarme până intri într-un dungeon. |
-| `HdR Map Mod.cmd` | Programul pentru Windows, care arată harta pe monitorul 2. Tot codul e în fișier. |
+| `HdR Map Mod.exe` | Programul pentru Windows, care arată harta pe monitorul 2. |
+| `HdR Map Mod.cmd` | Același program, cu tot codul la vedere. Îți trebuie doar dacă Windows blochează `.exe`-ul; la pornire deschide o clipă o fereastră PowerShell. |
 
 ## Instalare
 
@@ -18,7 +19,7 @@ Are două părți, și îți trebuie amândouă:
 3. Opțional, dar recomandat: instalează și [DungeonJournal](https://www.curseforge.com/wow/addons/dungeonjournal). Fără el nu ai poziția live în dungeon, doar planul și, unde se poate, camera în care ești.
 4. Pornește jocul și verifică la **AddOns** că `HdR Map Mod` e bifat.
 5. În opțiunile jocului, pune afișarea pe **Windowed** sau **Windowed (Fullscreen)**.
-6. Deschide `HdR Map Mod.cmd` și pornește **Open by itself in dungeons**. Poți lăsa meniul deschis sau îl ascunzi lângă ceas: **X**, apoi **No, just hide it until a dungeon**.
+6. Deschide `HdR Map Mod.exe` și pornește **Open by itself in dungeons**. Poți lăsa meniul deschis sau îl ascunzi lângă ceas: **X**, apoi **No, just hide it until a dungeon**.
 
 Verificare: scrie `/hdrmap` în chat. Se deschide fereastra addonului, iar în **Home** trebuie să scrie `On, asleep until you enter a dungeon`.
 
@@ -40,7 +41,7 @@ Verificare: scrie `/hdrmap` în chat. Se deschide fereastra addonului, iar în *
 
 ## Cum îl folosești
 
-1. După ce pornești PC-ul, deschide o dată `HdR Map Mod.cmd`. Addonul nu poate porni programe.
+1. După ce pornești PC-ul, deschide o dată `HdR Map Mod.exe`. Addonul nu poate porni programe.
 2. Intră într-un dungeon. Harta apare singură pe monitorul 2.
 3. Prima dată în fiecare dungeon și pe fiecare etaj, deschide harta (`M`) o secundă, fără zoom, apoi închide-o. Poza rămâne salvată.
 4. Când ieși, programul se ascunde singur.
@@ -55,7 +56,7 @@ Punctul portocaliu ești tu. Dacă devine semitransparent, poziția e veche și 
 | Ieși din dungeon | `HdR Map Mod: Ragefire Chasm - you left, monitor 2 goes to sleep until the next dungeon.` |
 | Ieși, cu `/hdrmap world` pornit | `HdR Map Mod: Ragefire Chasm - you left, monitor 2 is back to the zone map.` |
 
-Numele dungeonului se schimbă după locul în care ești. Mesajul vine din addon, care nu știe dacă programul e deschis: dacă îl vezi, dar monitorul 2 e gol, pornește `HdR Map Mod.cmd`.
+Numele dungeonului se schimbă după locul în care ești. Mesajul vine din addon, care nu știe dacă programul e deschis: dacă îl vezi, dar monitorul 2 e gol, pornește `HdR Map Mod.exe`.
 
 ## Fereastra addonului
 
@@ -117,7 +118,7 @@ La primul **Minimap** dai click pe centrul minimapului și tragi până la margi
 | Problema | Ce încerci |
 | --- | --- |
 | `/hdrmap` nu răspunde | Addonul nu e bifat la AddOns. Bifează-l și dă `/reload`. |
-| Monitorul 2 rămâne gol în dungeon | Deschide `HdR Map Mod.cmd` și verifică să fie pornit **Open by itself in dungeons**. Jocul nu trebuie să fie minimizat. |
+| Monitorul 2 rămâne gol în dungeon | Deschide `HdR Map Mod.exe` și verifică să fie pornit **Open by itself in dungeons**. Jocul nu trebuie să fie minimizat. |
 | Harta apare, dar nu se actualizează | După un update, închide programul, deschide-l din nou și dă `/reload` în joc. |
 | Nu apare punctul | Vezi dacă DungeonJournal îl arată pe `M` și dacă „Disable Live Position” e nebifat. |
 | Harta e neclară | Deschide `M` cât mai mare, fără zoom, ține-l o secundă și închide-l. |
@@ -137,11 +138,11 @@ Poziția live din dungeon e calculată de DungeonJournal, nu de acest proiect; a
 - Fără DungeonJournal vezi planurile incluse (37 de instanțe). Cercul **YOU** arată atunci mijlocul camerei, nu poziția exactă, iar unele dungeonuri nu au camere cunoscute.
 - Grupul apare ca puncte în culoarea clasei în open world și pe planurile de rezervă, unde îi vezi doar pe cei care au și ei addonul. Pe harta DungeonJournal nu e desenat.
 - Pe planurile de rezervă pozițiile bossilor sunt aproximative. Scholomance are planul, dar fără bossi. The Underbelly (Dalaran) are bossii, dar fără imagine.
-- Windows sau antivirusul te pot avertiza la prima pornire, pentru că programul e un script nesemnat.
+- Windows sau antivirusul te pot avertiza la prima pornire, pentru că programul nu e semnat. La **Windows protected your PC**: **More info**, apoi **Run anyway**.
 - Proiectul nu e afiliat cu Blizzard și nu e aprobat de Blizzard. Îl folosești pe riscul tău.
 
 ## Surse
 
 Bossii, etajele și camerele din planurile de rezervă vin din [DungeonPlanner](https://github.com/xdk78/DungeonPlanner) și sursele lui (licență MIT, vezi `HdRMapMod/LICENSES.txt`). Fontul ferestrei este [Outfit](https://github.com/Outfitio/Outfit-Fonts) (SIL Open Font License, vezi `HdRMapMod/fonts/OFL.txt`). Imaginile dungeonurilor sunt ale Blizzard și le desenează jocul din fișierele lui; niciuna nu e inclusă aici.
 
-`tools/build_dungeons.py` regenerează `Dungeons.lua`, iar `python3 tests/run.py` testează addonul într-un joc simulat (are nevoie de `texlua`).
+`tools/build_exe.ps1` face `HdR Map Mod.exe` din codul aflat în `HdR Map Mod.cmd`, cu compilatorul inclus în Windows. `tools/build_dungeons.py` regenerează `Dungeons.lua`, iar `python3 tests/run.py` testează addonul într-un joc simulat (are nevoie de `texlua`).
