@@ -59,7 +59,7 @@ WorldMapFrame = { HookScript = function(_, _, f) onHide[#onHide + 1] = f end, Is
   EnumeratePinsByTemplate = function() local d = released; return function() if not d then d = true; return pin end end end }
 HdRMapModDB = { world = true }
 local ns = {}
-for _, f in ipairs({ "Dungeons.lua", "HdRMap.lua" }) do assert(loadfile(dir .. "/" .. f))("HdRMap", ns) end
+for _, f in ipairs({ "Dungeons.lua", "Markers.lua", "Places.lua", "Rooms.lua", "Faces.lua", "Position.lua", "HdRMap.lua" }) do assert(loadfile(dir .. "/" .. f))("HdRMap", ns) end
 ns.PrintCommands = function() end; ns.ToggleMenu = function() end
 local strip = frames.HdRMapFrame
 -- the 130 blocks are the first textures the strip made: catch them through SetColorTexture order
@@ -95,7 +95,7 @@ run("subzone+friend", 100)
 for k, n in pairs(touched) do error("flicker: " .. k .. " called " .. n .. " times on an open, unchanged map") end
 print("open dungeon map is left alone: ok"); open = false; run("friend-expired", 260); print("messages", #messages, messages[1])
 iid = 999; sub = ""; open = true; run("battleground", 28); open = false
-inst = false; run("out", 1); SlashCmdList.HDRMAPMOD("scan"); run("scan", 1300)
+inst = false; run("out", 1); SlashCmdList.HDRMAPMOD("scan"); run("scan", 2300)
 -- a fight or a closed map in the middle of a copy must not leave the group hidden
 for _, how in ipairs({ "combat", "close" }) do
   open = false; run("after", 400); open = true; run("after", 6)

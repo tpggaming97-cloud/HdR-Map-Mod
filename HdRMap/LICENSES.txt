@@ -110,3 +110,20 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+
+CMaNGOS Classic-DB, https://github.com/cmangos/classic-db
+AllTheThings, https://github.com/ATTWoWAddon/AllTheThings
+Used for: looking up the numbers by which the game knows the bosses (Faces.lua), and where the bosses of the old dungeons stand (Dungeons.lua). No code or text of theirs is included.
+The faces themselves are drawn by the game.
+
+Forever Dungeon Routes, current version (GPL-3.0-or-later), https://github.com/Checkov23/ForeverDungeonRoutes
+Used for: looking up where the bosses of Alcaz Prison, The Barrow Deeps, Hyjal Summit, the Festering Grotto and Ataal'Byzal stand, and which bosses are optional (Tracker.lua). No code, text or picture of that version is included.
+
+QuestieDB, https://github.com/Questie/Questie
+Used for: checking the names and numbers of the rare monsters (Bosses.lua). No code or text of theirs is included.
+The numbers of the fights are from the game's own tables (wago.tools).
+
+The tracker (Tracker.lua) is our own code and holds no code of DungeonJournal. The idea of such a tracker, and the rules by which
+it counts (time from the first kill, until the last boss; 90 minutes away; coins from anywhere but a vendor), follow the run
+tracker of DungeonJournal by Exehn, so that both show the same numbers.

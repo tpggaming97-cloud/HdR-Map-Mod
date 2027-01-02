@@ -112,6 +112,10 @@ local function Switch(parent, get, set)
     return b
 end
 
+-- The tracker is drawn with the same blocks.
+ns.UI = { Text = Text, Fill = Fill, Picture = Picture, Rounded = Rounded, LIGHT = LIGHT, REGULAR = REGULAR, MEDIUM = MEDIUM,
+    BACK = BACK, LINE = LINE, INK = INK, GREY = GREY, DIM = DIM, ORANGE = ORANGE, LIVE = LIVE, MISS = MISS }
+
 -- Two words, one of them chosen
 local function Choice(parent, list, get, set)
     local f = CreateFrame("Frame", nil, parent)
@@ -183,11 +187,15 @@ ns.Commands = {
         function() return ns.Info().on end, function(v) return v and "on" or "off" end, "HdR Map" },
     { "world", "Outside dungeons", "Live zone map in the open world too", "live zone map outside dungeons too", "i_world", nil,
         function() return ns.Info().world end, nil, "Outside" },
-    { "small", "Small map", "DungeonJournal's, on this screen too", "DungeonJournal's small map on your screen", "i_small", nil,
+    { "small", "Small map", "The dungeon map on this screen too", "a small dungeon map on your screen", "i_small", nil,
         function() return ns.Info().small end, nil, "Small map" },
-    { "scan", "Save all maps", "In a city, about 90 seconds", "saves all dungeon maps (in a city, 90 seconds)", "i_scan", "Start", nil, nil, "Save maps" },
+    { "names", "Boss names", "On M, in the game. On monitor 2 press N", "shows or hides the boss names on M (on monitor 2 press N)", "i_names", nil,
+        function() return ns.Info().names end, nil, "Boss names" },
+    { "scan", "Save all maps", "In a city, about four minutes", "saves all dungeon maps (in a city, four minutes)", "i_scan", "Start", nil, nil, "Save maps" },
     { "photo", "New pictures", "If a map is missing or looks wrong", "takes the map pictures again", "i_photo", "Reset", nil, nil, "Pictures" },
     { "status", "Status in chat", "What the addon sees right now", "what the addon sees right now", "i_status", "Show", nil, nil, "Status" },
+    { "tracker", "Tracker", "Time, XP, loot and bosses in dungeons", "opens or closes the tracker (outside a dungeon: your last run)", "i_tracker", nil,
+        function() return ns.TrackerOn() end, nil, "Tracker" },
 }
 local FULL = { "menu", "This window", "Home, quick menu, keys and guide", "", "i_menu", "Open", nil, nil, "Window" }
 
@@ -200,16 +208,18 @@ function ns.PrintCommands()
 end
 local function Use(c) Run(c[8] and c[8](not c[7]()) or c[1]) end
 
--- The keys: one for this window, one for the quick menu -----------------------------------------------------------------
+-- The keys: for this window, the quick menu and the tracker --------------------------------------------------------------
 
 local menu, Toggle, QuickToggle, QuickKey
-local KEYS = { key = "HdRMapMenuButton", quickKey = "HdRMapQuickButton" }
+local KEYS = { key = "HdRMapMenuButton", quickKey = "HdRMapQuickButton", trackerKey = "HdRMapTrackerButton" }
 local owner = {}
 for name, frame in pairs(KEYS) do
     local b = CreateFrame("Button", frame, UIParent)
     b:RegisterForClicks("AnyDown", "AnyUp")
     b:SetScript("OnClick", function(_, _, down)
-        if name == "key" then if not down then Toggle() end elseif down == nil then QuickToggle() else QuickKey(down) end
+        if name == "key" then if not down then Toggle() end
+        elseif name == "trackerKey" then if not down then ns.TrackerToggle() end
+        elseif down == nil then QuickToggle() else QuickKey(down) end
     end)
     owner[name] = b
 end
@@ -461,7 +471,7 @@ local W, H, TOP, SIDE, TALL = 760, 580, 60, 24, 214   -- TOP: the bar with the t
 local IN = W - SIDE * 2
 local HALF = (IN - 40) / 2
 local pages, page = {}, "home"
-local TABS = { { "home", "Home" }, { "quick", "Quick menu" }, { "keys", "Keys" }, { "guide", "Guide" } }
+local TABS = { { "home", "Home" }, { "quick", "Quick menu" }, { "tracker", "Tracker" }, { "keys", "Keys" }, { "guide", "Guide" } }
 
 local function Page(id)
     local f = CreateFrame("Frame", nil, menu)
@@ -561,7 +571,7 @@ local function HomePage()
             place:SetText(name)
         end
         spot:SetText(x and y and ("%.1f, %.1f"):format(x * 100, y * 100)
-            or s.inside and (s.exact and "Exact position, from DungeonJournal" or s.room and "The room you are in" or "No position yet: open and close the map (M) once")
+            or s.inside and (s.exact and (s.own and "Exact position" or "Exact position, from DungeonJournal") or s.mini and "Found by the minimap, on monitor 2" or s.room and "The room you are in" or (s.own and "Looking for your position..." or "No position yet: open and close the map (M) once"))
             or "No position here")
         dot:SetShown(x ~= nil and y ~= nil)
         ring:SetShown(x ~= nil and y ~= nil)
@@ -573,7 +583,7 @@ local function HomePage()
             or s.world and "On, showing the live zone map" or "On, asleep until you enter a dungeon")
     end)
 
-    local ROW = 88
+    local ROW = 66
     local function Row(kind, i, right, last)
         local r = CreateFrame(kind, nil, f)
         r:SetSize(HALF, ROW)
@@ -581,15 +591,15 @@ local function HomePage()
         if not last then Under(r) end
         return r
     end
-    for i = 1, 2 do
+    for i = 1, 3 do
         local c = ns.Commands[i + 1]
         local r = Row("Frame", i)
         Picture(r, c[5], 24):SetPoint("LEFT")
         Two(r, c[2], c[3], 38)
         Switch(r, c[7], function() Use(c) end):SetPoint("RIGHT")
     end
-    local r = Row("Frame", 3, false, true)
-    for i, v in ipairs({ { "DungeonJournal", "journal", "Found", "Not found" }, { "Dungeon maps", "plans", "Saved", "Not saved yet" } }) do
+    local r = Row("Frame", 4, false, true)
+    for i, v in ipairs({ { "Live position", "ready", "Ready", "Not available" }, { "Dungeon maps", "plans", "Saved", "Not saved yet" } }) do
         local x = (i - 1) * HALF / 2
         Text(r, 13, v[1], GREY):SetPoint("BOTTOMLEFT", r, "LEFT", x, 1)
         local t = Text(r, 15, "")
@@ -597,7 +607,7 @@ local function HomePage()
         State(t, v[2], v[3], v[4])
     end
     for i = 1, 3 do
-        local c = ns.Commands[i + 3]
+        local c = ns.Commands[i + 4]
         local b = Row("Button", i, true, i == 3)
         local icon = Picture(b, c[5], 24)
         icon:SetPoint("LEFT")
@@ -629,12 +639,12 @@ local function QuickPage()
     local function Changed()
         local w, h = Layout()
         local s = DB().quickScale or 1
-        local fit = math.min(s, 176 / h, (IN - 40) / w)
+        local fit = math.min(s, 158 / h, (IN - 40) / w)
         look:SetSize(w, h)
         look:SetScale(fit)
         look:SetAlpha(DB().quickAlpha or 1)
         look:ClearAllPoints()
-        look:SetPoint("CENTER", p, "CENTER", 0, 0)
+        look:SetPoint("CENTER", p, "CENTER", 0, 10)
         note:SetText(fit < s - 0.01 and "Shown smaller here, so it fits" or "")
         if quick then quick.Layout() end
         Refresh()
@@ -660,12 +670,12 @@ local function QuickPage()
     title:SetPoint("LEFT")
     local about = Text(bar, 13, "", GREY)
     about:SetPoint("LEFT", title, "RIGHT", 12, 0)
-    local REST = "click to add or remove, a new one goes last"
+    local REST = "click to add or remove"
     about:SetText(REST)
     for i, c in ipairs(all) do
         local b = CreateFrame("Button", nil, bar)
         b:SetSize(40, 40)
-        b:SetPoint("RIGHT", -(#all - i) * 47, 0)
+        b:SetPoint("RIGHT", -(#all - i) * 45, 0)
         local edge = Rounded(b, "BORDER", "r_line")
         local icon = Picture(b, c[5], 22)
         icon:SetPoint("CENTER")
@@ -711,7 +721,7 @@ local function QuickPage()
     local function Whole(v) return tostring(math.floor(v + 0.5)) end
     Line(2, "Size", "quickScale", 0.5, 1.5, 0.05, 1, Percent)
     Line(3, "Spacing", "quickGap", 0, 40, 2, 6, Whole)
-    local per = Line(4, "In a row", "quickPerRow", 1, #all, 1, #all, Whole)
+    local per = Line(4, "In a row", "quickPerRow", 1, #all, 1, 7, Whole)
     OnRefresh(function() per.name:SetText(DB().quickDown and "In a column" or "In a row") end)
     Line(5, "Opacity", "quickAlpha", 0.2, 1, 0.05, 1, Percent)
     for i, v in ipairs({
@@ -724,12 +734,53 @@ local function QuickPage()
     end
 end
 
+local function TrackerPage()
+    local f = Page("tracker")
+    local ROW = 58
+    local function Row(i, title, about, last)
+        local r = CreateFrame("Frame", nil, f)
+        r:SetSize(IN, ROW)
+        r:SetPoint("TOPLEFT", SIDE - 1, -10 - (i - 1) * ROW)
+        if not last then Under(r) end
+        Two(r, title, about, 0)
+        return r
+    end
+    local function Set(key, v) DB()[key] = v ns.TrackerChanged() end
+    Switch(Row(1, "Open automatically", "When you enter a dungeon. Your own key for it: see Keys"), ns.TrackerAuto,
+        function(on) Set("noTracker", not on or nil) end):SetPoint("RIGHT")
+    Choice(Row(2, "Shape", "Each one remembers where you put it"), { { "panel", "Panel" }, { "list", "List" }, { "bar", "Bar" } }, ns.TrackerShape,
+        function(v) Set("trackerShape", v ~= "panel" and v or nil) end):SetPoint("RIGHT")
+    Choice(Row(3, "Look", "Like this window, or like the game's own"), { { "hdr", "HdR Map" }, { "blizzard", "Blizzard" } }, ns.TrackerLook,
+        function(v) Set("trackerLook", v ~= "hdr" and v or nil) end):SetPoint("RIGHT")
+    local function Line(i, title, about, key, low, high, usual)
+        local r = Row(i, title, about)
+        local value = Text(r, 14, "", GREY)
+        value:SetPoint("RIGHT")
+        Slide(r, 220, low, high, 0.05, function() return DB()[key] or usual end, function(v) Set(key, v) end):SetPoint("RIGHT", -56, 0)
+        OnRefresh(function() value:SetText(math.floor((DB()[key] or usual) * 100 + 0.5) .. "%") end)
+    end
+    Line(4, "Size", "Of everything. For width and height, pull its lower right corner", "trackerScale", 0.6, 1.6, 1)
+    Line(5, "Background", "How much of the game shows through", "trackerBack", 0, 1, 0.95)
+    Switch(Row(6, "Rare monsters", "Green ring: one is near you"), function() return not DB().trackerNoRare end,
+        function(on) Set("trackerNoRare", not on or nil) end):SetPoint("RIGHT")
+    Switch(Row(7, "XP and loot", "XP from monsters, and what the loot sells for at a vendor", true), function() return not DB().trackerNoStats end,
+        function(on) Set("trackerNoStats", not on or nil) end):SetPoint("RIGHT")
+    Text(f, 13, "The tracker is on the screen while this page is open. Drag it where you like.", GREY):SetPoint("BOTTOMLEFT", SIDE - 1, 22)
+    Link(f, "Reset", GREY, function()
+        for _, k in ipairs({ "trackerShape", "trackerLook", "trackerScale", "trackerBack", "trackerNoRare", "trackerNoStats", "trackerAt", "trackerSize", "noTracker" }) do DB()[k] = nil end
+        ns.TrackerChanged()
+        Refresh()
+    end, 13):SetPoint("BOTTOMRIGHT", -SIDE + 7, 16)
+    f:SetScript("OnShow", function() ns.TrackerTry(true) end)
+    f:SetScript("OnHide", function() ns.TrackerTry(false) end)
+end
+
 local function KeysPage()
     local f = Page("keys")
     local HELP = "Click a key, then press the new one. Ctrl, Alt and Shift work too. Esc cancels."
     local note = Text(f, 13, HELP, GREY)
     note:SetPoint("BOTTOMLEFT", SIDE - 1, 22)
-    local ROW = 124
+    local ROW = 102
     local function Row(i, last)
         local r = CreateFrame("Frame", nil, f)
         r:SetSize(IN, ROW)
@@ -788,8 +839,8 @@ local function KeysPage()
                 if k == "UNKNOWN" or k:match("SHIFT$") or k:match("CTRL$") or k:match("ALT$") or k:match("META$") then return end
                 if k ~= "ESCAPE" then
                     k = (IsAltKeyDown() and "ALT-" or "") .. (IsControlKeyDown() and "CTRL-" or "") .. (IsShiftKeyDown() and "SHIFT-" or "") .. k
-                    local used, other = UsedBy(k), name == "key" and "quickKey" or "key"
-                    if DB()[other] == k then DB()[other] = nil end
+                    local used = UsedBy(k)
+                    for other in pairs(KEYS) do if DB()[other] == k then DB()[other] = nil end end
                     DB()[name] = k
                     Bind()
                     if used then note:SetText("This key was \"" .. used .. "\". It opens this now; Clear gives it back.") end
@@ -811,8 +862,8 @@ local function KeysPage()
     local about = Key(1, "quickKey", "Quick menu", "")
     OnRefresh(function() about:SetText(HoldMode() and "Hold it, move to a command, let go." or "Opens and closes it; one click uses a command.") end)
     Key(2, "key", "This window", "Opens and closes it.")
-    local r = Row(3, true)
-    r:SetHeight(92)
+    Key(3, "trackerKey", "Tracker", "Opens and closes it. Outside a dungeon it shows your last run.")
+    local r = Row(4, true)
     Two(r, "Button on the minimap", "Left click opens this window, right click opens the quick menu.", 0, 18)
     Switch(r, function() return not DB().noButton end, function(v) DB().noButton = not v or nil ns.MinimapButton() end):SetPoint("RIGHT")
 end
@@ -823,8 +874,8 @@ local function GuidePage()
     for i, v in ipairs({
         { "Open the program", "HdR Map.exe, from the link below. Once after every PC start." },
         { "Set the display", "Windowed or Windowed (Fullscreen), in the game options." },
-        { "Press AUTO IN DUNGEONS", "In the program. It waits by the clock and shows up by itself." },
-        { "Add DungeonJournal", "It gives your exact position. Without it you see the room.", "journal", "Found", "Not found" },
+        { "Turn on \"Open by itself in dungeons\"", "In the program. It waits by the clock and shows up by itself." },
+        { "Your exact position", "Found by itself. Look around for a moment when you enter.", "ready", "Ready", "Not available" },
         { "Save all maps, once", "In a city, with the program on MAP.", "plans", "Saved", "Not saved yet" },
     }) do
         local r = CreateFrame("Frame", nil, f)
@@ -879,7 +930,8 @@ local function Build()
     local name = Text(f, 16, "HdR Map", INK, MEDIUM)
     name:SetPoint("LEFT", f, "TOPLEFT", SIDE + 38, -TOP / 2)
     local get = C_AddOns and C_AddOns.GetAddOnMetadata
-    Text(f, 13, tostring(get and get("HdRMap", "Version") or ""), GREY):SetPoint("LEFT", name, "RIGHT", 10, -1)
+    local version = Text(f, 13, tostring(get and get("HdRMap", "Version") or ""), GREY)
+    version:SetPoint("LEFT", name, "RIGHT", 10, -1)
     local close = CreateFrame("Button", nil, f)
     close:SetSize(36, 36)
     close:SetPoint("CENTER", f, "TOPRIGHT", -SIDE - 7, -TOP / 2)
@@ -888,7 +940,7 @@ local function Build()
     close:SetScript("OnEnter", function() x:SetVertexColor(1, 1, 1) end)
     close:SetScript("OnLeave", function() x:SetVertexColor(GREY[1], GREY[2], GREY[3]) end)
     close:SetScript("OnClick", function() f:Hide() end)
-    HomePage() QuickPage() KeysPage() GuidePage()
+    HomePage() QuickPage() TrackerPage() KeysPage() GuidePage()
     -- the tabs, in the middle of the bar; an orange line under the open one
     local tabs, wide = {}, 0
     for i, t in ipairs(TABS) do
@@ -919,7 +971,8 @@ local function Build()
         end)
         tabs[i], wide = b, wide + b.w + (i > 1 and 28 or 0)
     end
-    local at = (W - wide) / 2 + 14
+    local function Wide(t) local w = Plain(t:GetStringWidth()) return type(w) == "number" and w or 90 end
+    local at = math.max((W - wide) / 2 + 14, SIDE + 38 + Wide(name) + 10 + Wide(version) + 30)  -- clear of the version
     for _, b in ipairs(tabs) do b:SetPoint("TOPLEFT", at, 0) at = at + b.w + 28 end
     -- the edge goes last, over the plates
     local rim = CreateFrame("Frame", nil, f)
@@ -945,6 +998,7 @@ local function Open(id)
 end
 Toggle = function() if menu and menu:IsShown() then menu:Hide() else Open() end end
 ns.ToggleMenu = Toggle
+ns.OpenMenu = function(id) Open(id) end
 ns.ToggleQuick = QuickToggle
 function HdRMap_Toggle() Toggle() end   -- the game's own addon list next to the minimap
 
@@ -1039,6 +1093,7 @@ login:SetScript("OnEvent", function(_, event)
     if event == "PLAYER_LOGIN" or bindLater then Bind() end
     if event == "PLAYER_LOGIN" then
         LeaveOldFolder()
+        if HdRMapModDB then HdRMapModDB.trace = nil end       -- what the trial version wrote down
         ns.MinimapButton()
         C_Timer.After(5, Welcome)
     end
