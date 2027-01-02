@@ -107,7 +107,13 @@ local function Send(s)
     -- While all maps are being saved, the facing field carries the progress in percent. On DungeonJournal's map there is
     -- no facing: there 1 means that the position is old.
     Put(s.scan or s.stale and 1 or Clamp((s.facing or 0) / (2 * math.pi) * 1024, 65535) % 1024, 10)
-    Put(s.shown or 0, 16); Put(s.shownPage or 0, 5)
+    -- Which picture is being taken; else, in a dungeon, its dead bosses: a bit for each, boss 1 first (ns.Killed = { [boss] = true }).
+    local dead = s.instance and not s.capture and ns.Killed and next(ns.Killed) ~= nil
+    if dead then
+        local all = 0
+        for n = 1, 21 do all = all * 2 + (ns.Killed[n] and 1 or 0) end
+        Put(math.floor(all / 32), 16); Put(all % 32, 5)
+    else Put(s.shown or 0, 16); Put(s.shownPage or 0, 5) end
     -- Without a picture to take, those four tell the window about the floors, one after the other: the dungeon, a floor, how many yards
     -- high its plan is and how many the one we are on (x 2). When the minimap does not fit ours, it looks on the others.
     local floors = s.liveW and s.mini and s.floor and not s.capture
@@ -125,7 +131,7 @@ local function Send(s)
     Put(s.liveW and s.liveL or 0, 13); Put(s.liveW and s.liveT or 0, 13); Put(s.liveW or 0, 13); Put(s.liveW and s.liveH or 0, 13)
     -- 1: those four say where the minimap is instead: its middle, its radius as a part of the plan's height (x 2000), its width.
     -- 3: and the picture's four are about a floor.
-    Put(floors and 3 or s.liveW and s.mini and 1 or 0, 4)
+    Put((floors and 3 or s.liveW and s.mini and 1 or 0) + (dead and 8 or 0), 4)
     if not changed then return end
     for i = ToBits() + 1, 368 do bits[i] = 0 end
     local sum = 7
@@ -241,14 +247,18 @@ local function Look(iid, n)
     local learned = HdRMapModDB and HdRMapModDB.faces
     return v and v > 0 and v or learned and learned[iid .. ":" .. n] or nil
 end
+ns.Look = Look
 local used = 0
 local cells = {}       -- see DrawSheet
+local heads = CreateFrame("Frame", nil, canvas)   -- see heads.Draw
+heads:SetAllPoints()
+heads:Hide()
 local function DrawPage(iid, page)
     local key = iid .. ":" .. page
     if drawn == key then return end
     drawn = key
     for _, c in ipairs(cells) do c:Hide() end
-    art:Show(); marks:Show()
+    art:Show(); marks:Show(); heads:Hide()
     local dungeon = ns.Dungeons[iid]
     local p = dungeon.pages[page]
     used = 0
@@ -323,27 +333,17 @@ end
 -- What the minimap shows on a floor of an old dungeon, whose plan is a drawn map (Rooms.lua). Inside, the minimap shows the rooms
 -- that are as high as the player, so there is a drawing for a few heights, next to each other: 1, 4 or 9 on the canvas, each with
 -- the borders of the plan. The window takes a picture of it once and looks for the minimap there.
--- The plans of the new dungeons are the minimap's own pictures: one drawing, the same plan without the bosses and names on it.
-for _, d in pairs(ns.Dungeons) do
-    for _, p in ipairs(d.pages) do if p.pieces and p.box and not p.noart then p.slices = { "plan" } end end
-end
 local TILE = 1600 / 3
 local function SheetSide(p) return math.ceil(math.sqrt(#p.slices)) end
 local function DrawSheet(iid, page)
     local key = iid .. ":" .. page .. ":sheet"
     if drawn == key then return end
-    if ns.Dungeons[iid].pages[page].slices[1] == "plan" then
-        DrawPage(iid, page)
-        marks:Hide()
-        drawn = key
-        return
-    end
     drawn = key
     local dungeon = ns.Dungeons[iid]
     local p = dungeon.pages[page]
     local side, b = SheetSide(p), p.box
     local k = W / side / (b[2] - b[4])         -- canvas units per yard
-    art:Hide(); marks:Hide()
+    art:Hide(); marks:Hide(); heads:Hide()
     for i = 1, math.max(#cells, #p.slices) do
         local height, cell = p.slices[i], cells[i]
         if height and not cell then
@@ -408,6 +408,39 @@ local function DrawSheet(iid, page)
     end
 end
 
+-- The faces of all the bosses of a dungeon, in rows of 6, boss 1 first. The window cuts them out of one picture and draws them on
+-- its map, so their size can be changed there.
+heads.page = 24        -- the page number of this picture
+function heads.Draw(iid)
+    local key = iid .. ":faces"
+    if drawn == key then return end
+    drawn = key
+    art:Hide(); marks:Hide(); heads:Show()
+    for _, c in ipairs(cells) do c:Hide() end
+    for n = 1, 24 do
+        local one = rawget(heads, n)
+        if one then one.back:Hide(); one.skull:Hide(); one.face:Hide() end
+    end
+    for _, p in ipairs(ns.Dungeons[iid].pages) do
+        for _, b in ipairs(p.bosses) do
+            local n = b[1]
+            local one = rawget(heads, n)
+            if not one then
+                one = { back = Disc(heads, 154, 0.07, 0.07, 0.08, "BORDER"), face = Disc(heads, 154, 0, 0, 0), skull = heads:CreateTexture(nil, "BORDER") }
+                one.skull:SetDrawLayer("BORDER", 1)
+                one.skull:SetSize(90, 90)
+                one.skull:SetTexture("Interface\\TargetingFrame\\UI-TargetingFrame-Skull")
+                for _, part in pairs(one) do part:SetPoint("CENTER", heads, "TOPLEFT", ((n - 1) % 6 + 0.5) * W / 6, -(math.floor((n - 1) / 6) + 0.5) * H / 4) end
+                heads[n] = one
+            end
+            local look = Look(iid, n)
+            one.back:Show(); one.skull:Show()
+            one.face:SetShown(look and SetPortraitTextureFromCreatureDisplayID and pcall(SetPortraitTextureFromCreatureDisplayID, one.face, look) or false)
+        end
+    end
+    faced = GetTime()
+end
+
 -- Are the pictures of the drawn page loaded? The game loads them in the background.
 local function Loaded(list, count)
     for i = 1, count do
@@ -417,7 +450,7 @@ local function Loaded(list, count)
     return true
 end
 local function PageLoaded()
-    if marks:IsShown() and GetTime() - faced < 0.8 then return false end
+    if heads:IsShown() then return GetTime() - faced > 1 end
     if art:IsShown() then return Loaded(tiles, used) end
     for _, c in ipairs(cells) do if c:IsShown() and not Loaded(c.pics, c.used) then return false end end
     return true
@@ -872,9 +905,9 @@ end
 
 -- What the plans look like changed: take the pictures of them again. The sheets for the minimap stay.
 local planTries = {}
-local function PlansAgain(only)
+local function PlansAgain()
     for key in pairs(Photos()) do
-        if type(key) == "string" and key:find("^%d+:") and (not only or key == only) then
+        if type(key) == "string" and key:find("^%d+:") then
             Photos()[key], planTries[key] = nil, nil
             copied["o" .. key], copied["p" .. key] = nil, nil
         end
@@ -892,9 +925,9 @@ local function Learned(iid, n, look)
     HdRMapModDB = HdRMapModDB or {}
     HdRMapModDB.faces = HdRMapModDB.faces or {}
     HdRMapModDB.faces[iid .. ":" .. n] = look
-    for page, p in ipairs(ns.Dungeons[iid].pages) do
-        for _, b in ipairs(p.bosses) do if b[1] == n then PlansAgain(iid .. ":" .. page) end end
-    end
+    Photos()["f" .. iid], copied["f" .. iid] = nil, nil
+    for page in ipairs(ns.Dungeons[iid].pages) do planTries[iid .. ":" .. page] = nil end
+    drawn = nil
 end
 local function Ask(way, what)
     if not learner then
@@ -948,9 +981,11 @@ end
 
 -- The plans of the new dungeons are made of the game's minimap pictures; for the old ones the window has DrawSheet's picture. So
 -- it can look for what the minimap shows there, and the middle of the minimap is where we are. Here: where the minimap is on the screen and how much of the plan it shows.
+local MinimapOnPlan
+do
 local RADIUS = { [0] = 700 / 3, 200, 500 / 3, 400 / 3, 100, 200 / 3 }   -- yards by zoom, outdoors and indoors; the window tries others too
 local INDOORS = { [0] = 150, 120, 90, 60, 40, 25 }
-local function MinimapOnPlan()
+function MinimapOnPlan()
     local d, m = ns.Dungeons[state.map], _G.Minimap
     local p = d and d.pages[state.page]
     if not (p and p.box and m and m.IsVisible and m:IsVisible()) then return end
@@ -967,6 +1002,7 @@ local function MinimapOnPlan()
     local part = Clamp(yards / (p.box[1] - p.box[3]) * 2000, 8191)
     if part < 20 then return end
     return Clamp(l + w / 2, 8191), Clamp(t + h / 2, 8191), part, Clamp(w, 8191)
+end
 end
 
 local function FindLiveMap(open)
@@ -1103,12 +1139,13 @@ local function PlanShot(now, open, dungeon)
     end
     if planShot then return true end
     local done = Photos()[key]
-    if done and (Photos()["r" .. key] or not dungeon.pages[state.page].slices) or (planTries[key] or 0) >= 2 then return false end
+    if done and (Photos()["r" .. key] or not dungeon.pages[state.page].slices) and (Photos()["f" .. state.map] or not ns.Faces) or (planTries[key] or 0) >= 2 then return false end
     if planKey ~= key then planKey, planSince = key, now end
     if now - planSince < 4 then return false end
     planTries[key] = (planTries[key] or 0) + 1
     planShot = { key = key, time = now }
-    copied["o" .. key], copied["p" .. key], copied["r" .. key] = done and now, done and now, nil
+    copied["o" .. key], copied["p" .. key], copied["r" .. key] = done and now, done and now, Photos()["r" .. key] and now or nil
+    copied["f" .. state.map] = nil
     Say("taking a picture of this map for monitor 2. Only once per floor.")
     return true
 end
@@ -1213,6 +1250,11 @@ local function PlacePlan(box)
     return true
 end
 
+-- The pictures for the window are of the plan alone: it draws the bosses, the names and you over it.
+local function HidePins(hide)
+    HideHere(hide)
+    marks:SetShown(not hide and art:IsShown())
+end
 local function ShowHere(x, y)
     hereWanted = x ~= nil
     if x and not (here.x and math.abs(here.x - x) * W < 0.7 and math.abs(here.y - y) * H < 0.7) then
@@ -1331,6 +1373,7 @@ local function ScanStart()
             scan.list[#scan.list + 1] = { iid, page }
             if p.slices then scan.list[#scan.list + 1] = { iid, page, true } end
         end
+        if ns.Faces and ns.Faces[iid] then scan.list[#scan.list + 1] = { iid, 1, "faces" } end
     end
     CopyStop()
     Say("saving " .. #scan.list .. " pictures of the dungeon maps, about four minutes. Keep the HdR Map program open (it switches to the map by itself) and do not cover the game. Type /hdrmap scan again to stop.")
@@ -1345,20 +1388,21 @@ local function ScanStep(now)
         if not item then
             HdRMapModDB = HdRMapModDB or {}
             HdRMapModDB.plans = true
-            for _, one in ipairs(scan.list) do if one[3] then Photos()["r" .. one[1] .. ":" .. one[2]] = true end end
+            for _, one in ipairs(scan.list) do if one[3] == true then Photos()["r" .. one[1] .. ":" .. one[2]] = true end end
             ScanStop("all dungeon maps are saved.")
             return
         end
         state.scan = math.floor((scan.at - 1) * 100 / #scan.list)
         PlacePlan(nil)
-        if item[3] then DrawSheet(item[1], item[2]) else DrawPage(item[1], item[2]) end
+        if item[3] == "faces" then heads.Draw(item[1]) elseif item[3] then DrawSheet(item[1], item[2]) else DrawPage(item[1], item[2]) end
         ShowHere(nil)
         prevButton:Hide(); nextButton:Hide()
         barText.now = nil
         barText:SetText("Saving dungeon maps " .. scan.at .. " / " .. #scan.list)
         cover:Show()
-        if item[3] then CopyStart(now, "scan" .. scan.at, true, PlanId(item[1], item[2]), SHEET + SheetSide(ns.Dungeons[item[1]].pages[item[2]]), CanvasRect, PageLoaded, nil)
-        else CopyStart(now, "scan" .. scan.at, true, item[1], item[2], CanvasRect, PageLoaded, nil) end
+        if item[3] == "faces" then CopyStart(now, "scan" .. scan.at, true, item[1], heads.page, CanvasRect, PageLoaded, nil)
+        elseif item[3] then CopyStart(now, "scan" .. scan.at, true, PlanId(item[1], item[2]), SHEET + SheetSide(ns.Dungeons[item[1]].pages[item[2]]), CanvasRect, PageLoaded, nil)
+        else CopyStart(now, "scan" .. scan.at, true, item[1], item[2], CanvasRect, PageLoaded, HidePins) end
     end
     CopyStep(now)
 end
@@ -1387,7 +1431,9 @@ local function UpdateMap(now, dungeon)
     if pictured then
         PlacePlan(nil)
         local floor = state.map .. ":" .. state.page
-        if copied["o" .. floor] and copied["p" .. floor] and dungeon.pages[state.page].slices then DrawSheet(state.map, state.page)
+        local plain = copied["o" .. floor] and copied["p" .. floor]
+        if plain and dungeon.pages[state.page].slices and not copied["r" .. floor] then DrawSheet(state.map, state.page)
+        elseif plain and ns.Faces then heads.Draw(state.map)
         else DrawPage(state.map, state.page) end
         ShowHere(nil)
         SetVisible(prevButton, false); SetVisible(nextButton, false)
@@ -1416,8 +1462,12 @@ local function UpdateMap(now, dungeon)
         if copied["o" .. floor] and copied["p" .. floor] then Photos()[floor] = true end
         if copied["r" .. floor] then Photos()["r" .. floor] = true end
         local sheet = pictured and dungeon.pages[state.page].slices
-        if pictured and Photos()[floor] and sheet then key, id = "r" .. floor, PlanId(state.map, state.page) end
-        if pictured and Photos()[floor] and (not sheet or copied[key]) then
+        if copied["f" .. state.map] then Photos()["f" .. state.map] = true end
+        sheet = sheet and not copied["r" .. floor]
+        local faces = pictured and ns.Faces and not copied["f" .. state.map]
+        if pictured and Photos()[floor] and sheet then key, id = "r" .. floor, PlanId(state.map, state.page)
+        elseif pictured and Photos()[floor] and faces then key, id = "f" .. state.map, state.map end
+        if pictured and Photos()[floor] and not sheet and not faces then
             planShot = nil
             cover:Hide()
             CopyStop()
@@ -1443,8 +1493,9 @@ local function UpdateMap(now, dungeon)
             CopyStop()
             copy = { phase = "done", key = key, time = now }
         elseif kind == "r" then CopyStart(now, key, true, id, SHEET + SheetSide(dungeon.pages[state.page]), CanvasRect, PageLoaded)
-        elseif kind == "o" then CopyStart(now, key, true, id, JOURNAL_PAGE, CanvasRect, PageLoaded, HideHere)
-        elseif planned or pictured then CopyStart(now, key, true, id, state.page, CanvasRect, PageLoaded, HideHere)
+        elseif kind == "f" then CopyStart(now, key, true, id, heads.page, CanvasRect, PageLoaded)
+        elseif kind == "o" then CopyStart(now, key, true, id, JOURNAL_PAGE, CanvasRect, PageLoaded, HidePins)
+        elseif planned or pictured then CopyStart(now, key, true, id, state.page, CanvasRect, PageLoaded, HidePins)
         elseif state.instance then CopyStart(now, key, true, id, 0, BoxRect)
         else CopyStart(now, key, false, id, 0, ZoneRect, nil, HidePlayers) end
     end
@@ -1776,8 +1827,8 @@ SlashCmdList.HDRMAPMOD = function(msg)
     if msg == "names" then
         HdRMapModDB = HdRMapModDB or {}
         HdRMapModDB.noNames = not HdRMapModDB.noNames or nil
-        PlansAgain()
-        Say((HdRMapModDB.noNames and "boss names are hidden" or "boss names are shown") .. ". Monitor 2 follows a few seconds after you stand still out of combat.")
+        drawn = nil
+        Say((HdRMapModDB.noNames and "boss names are hidden" or "boss names are shown") .. " on the map in the game (M). On monitor 2 press N.")
         return
     end
     if msg == "small" then

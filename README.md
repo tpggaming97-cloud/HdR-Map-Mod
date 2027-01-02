@@ -92,7 +92,7 @@ Poți alege comenzile din el, mărimea, distanța, câte stau pe un rând, orien
 | `/hdrmap help` | Lista comenzilor în chat |
 | `/hdrmap world` | Pornește sau oprește harta live și în open world |
 | `/hdrmap small` | Arată sau ascunde o hartă mică a dungeonului, în joc. O muți trăgând de ea |
-| `/hdrmap names` | Arată sau ascunde numele bossilor de pe hărți. |
+| `/hdrmap names` | Arată sau ascunde numele bossilor pe harta din joc (`M`). Pe al doilea monitor apeși `N`. |
 | `/hdrmap scan` | Salvează dintr-o dată toate planurile. Cam patru minute, într-un oraș, cu programul deschis pe **Map**. Nu e obligatoriu, dar merită făcut o dată: după el, programul știe toate etajele |
 | `/hdrmap photo` | Reface pozele hărților de dungeon |
 | `/hdrmap off` / `/hdrmap on` | Oprește sau pornește addonul |
@@ -110,6 +110,8 @@ La primul **Minimap** dai click pe centrul minimapului și tragi până la margi
 | `S` | În meniu: setări |
 | Rotița, `+`, `-` | Zoom |
 | Săgeți stânga / dreapta | Pe hartă: săgeata ta mai mică / mai mare. La fel cu butoanele − și + din lista de taste |
+| Săgeți sus / jos | Pe hartă: portretele bossilor mai mari / mai mici. La fel cu butoanele − și + din lista de taste |
+| `N` | Pe hartă: arată sau ascunde numele bossilor |
 | `Ctrl` + rotița | Harta: mai mare / mai mică (în setări poți inversa cu rotița simplă) |
 | `P` | Harta: următoarea mărime presetată |
 | `R` sau dublu click | Harta: fereastră / tot monitorul |

@@ -185,7 +185,7 @@ ns.Commands = {
         function() return ns.Info().world end, nil, "Outside" },
     { "small", "Small map", "The dungeon map on this screen too", "a small dungeon map on your screen", "i_small", nil,
         function() return ns.Info().small end, nil, "Small map" },
-    { "names", "Boss names", "Under the faces on the dungeon maps", "shows or hides the boss names on the maps", "i_names", nil,
+    { "names", "Boss names", "On M, in the game. On monitor 2 press N", "shows or hides the boss names on M (on monitor 2 press N)", "i_names", nil,
         function() return ns.Info().names end, nil, "Boss names" },
     { "scan", "Save all maps", "In a city, about four minutes", "saves all dungeon maps (in a city, four minutes)", "i_scan", "Start", nil, nil, "Save maps" },
     { "photo", "New pictures", "If a map is missing or looks wrong", "takes the map pictures again", "i_photo", "Reset", nil, nil, "Pictures" },

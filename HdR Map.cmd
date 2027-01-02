@@ -714,6 +714,7 @@ namespace MinimapMonitor2
         public Rectangle MiniRect;
         public int Dungeon, Floor;           // un etaj al dungeon-ului, pe rand, cu inaltimea lui si a etajului de acum, in iarzi
         public double FloorHeight, OwnHeight;
+        public int Dead;                     // bossii omorati, cate un bit: bossul 1 e cel mai din stanga din 21
         public int[] Class = new int[4];     // grupul: 0 = nu se vede, altfel ID-ul clasei
         public double[] PX = new double[4], PY = new double[4];
         int[] w; int pos;
@@ -766,6 +767,7 @@ namespace MinimapMonitor2
             int lx = l.Get(13), ly = l.Get(13), lw = l.Get(13), lh = l.Get(13);
             l.LiveRect = new Rectangle(lx, ly, lw, lh);
             int kind = l.Get(4);
+            if ((kind & 8) != 0) { kind &= 7; if (!l.Capture) l.Dead = l.Shown << 5 | l.ShownPage; }
             if (kind == 3 && !l.Capture) { l.Dungeon = x; l.Floor = y; l.FloorHeight = ww / 2.0; l.OwnHeight = hh / 2.0; }
             if (kind == 1 || kind == 3)
             {
@@ -774,6 +776,142 @@ namespace MinimapMonitor2
             }
             return l;
         }
+    }
+
+    // Bossii si intrarile fiecarui plan, din HdRMap/Dungeons.lua (tools/build_bosses.py), pe o foaie de 1002 x 668.
+    public class Floor
+    {
+        public class Boss { public int N; public float X, Y, TextX, TextY; public string Name; }
+        public int Dungeon, Page;
+        public string Title;
+        public PointF[] Doors;
+        public Boss[] Bosses;
+        static Dictionary<string, Floor> all;
+
+        // Planul al carui nume de imagine e acesta, sau null.
+        public static Floor Of(string key)
+        {
+            if (all == null) Read();
+            Floor f;
+            return key != null && all.TryGetValue(key, out f) ? f : null;
+        }
+        static void Read()
+        {
+            CultureInfo inv = CultureInfo.InvariantCulture;
+            all = new Dictionary<string, Floor>();
+            string[] rows = Data.Replace("\r", "").Split('\n');
+            Dictionary<int, int> floors = new Dictionary<int, int>();
+            foreach (string row in rows) { int d = int.Parse(row.Substring(0, row.IndexOf('|')), inv); int n; floors.TryGetValue(d, out n); floors[d] = n + 1; }
+            foreach (string row in rows)
+            {
+                string[] a = row.Split('|');
+                Floor f = new Floor();
+                f.Dungeon = int.Parse(a[0], inv); f.Page = int.Parse(a[1], inv);
+                f.Title = a[2] + (a[3] != a[2] ? " - " + a[3] : "") + (floors[f.Dungeon] > 1 ? "  (" + f.Page + "/" + floors[f.Dungeon] + ")" : "");
+                List<PointF> doors = new List<PointF>();
+                foreach (string t in a[4].Split(new char[] { ';' }, StringSplitOptions.RemoveEmptyEntries)) { string[] q = t.Split(','); doors.Add(new PointF(float.Parse(q[0], inv), float.Parse(q[1], inv))); }
+                List<Boss> bosses = new List<Boss>();
+                foreach (string t in a[5].Split(new char[] { ';' }, StringSplitOptions.RemoveEmptyEntries))
+                {
+                    string[] q = t.Split(new char[] { ',' }, 6);
+                    Boss b = new Boss();
+                    b.N = int.Parse(q[0], inv); b.X = float.Parse(q[1], inv); b.Y = float.Parse(q[2], inv); b.TextX = float.Parse(q[3], inv); b.TextY = float.Parse(q[4], inv); b.Name = q[5];
+                    bosses.Add(b);
+                }
+                f.Doors = doors.ToArray(); f.Bosses = bosses.ToArray();
+                all[Link.KeyOf(true, f.Dungeon, f.Page)] = f;
+                all[Link.KeyOf(true, Link.PlanId(f.Dungeon, f.Page), 31)] = f;
+            }
+        }
+        const string Data = /*bosses*/@"33|1|Shadowfang Keep|The Courtyard|697,401|1,665,482,665,503,Rethilgore;3,281,399,281,420,Commander Springvale
+33|2|Shadowfang Keep|Dining Hall||2,305,517,305,538,Baron Silverlaine
+33|3|Shadowfang Keep|The Vacant Den||
+33|4|Shadowfang Keep|Lower Observatory||5,543,353,543,374,Fenrus the Devourer
+33|5|Shadowfang Keep|Upper Observatory||
+33|6|Shadowfang Keep|Lord Godfrey's Chamber||6,563,418,563,439,Wolf Master Nandos;7,682,221,682,242,Archmage Arugal
+33|7|Shadowfang Keep|The Wall Walk||4,599,547,599,568,Odo the Blindwatcher
+34|1|The Stockade|The Stockade|500,535|1,503,139,503,160,Targorr the Dread;2,220,170,220,191,Dextren Ward;3,694,199,694,220,Kam Deepfury;4,784,306,784,327,Hamhock;5,856,342,856,363,Bazil Thredd
+36|1|The Deadmines|The Deadmines|290,67|1,366,409,366,430,Rhahk'Zor;2,503,580,503,601,Sneed's Shredder / Sneed
+36|2|The Deadmines|Ironclad Cove||3,125,507,125,528,Gilnid;4,553,169,553,190,Mr. Smite;5,678,268,678,289,Cookie;6,609,250,609,229,Captain Greenskin;7,609,300,609,321,Edwin VanCleef
+43|1|Wailing Caverns|Wailing Caverns|456,378|1,307,287,307,308,Lady Anacondra;2,167,379,167,400,Lord Cobrahn;3,192,264,192,285,Lord Pythas;4,386,241,386,262,Kresh;5,556,311,556,332,Verdan the Everliving;6,617,360,617,381,Lord Serpentis;7,624,497,624,518,Skum;8,346,92,346,113,Mutanus the Devourer
+47|1|Razorfen Kraul|Razorfen Kraul|705,556|1,441,375,441,396,Roogug;2,875,282,875,303,Death Speaker Jargba;3,804,345,804,366,Aggem Thorncurse;4,572,204,572,225,Overlord Ramtusk;5,218,209,218,230,Charlga Razorflank;6,81,460,91,481,Agathelos the Raging
+48|1|Blackfathom Deeps|The Pool of Ask'Ar|458,77|1,334,405,334,426,Ghamoo-ra;2,112,260,112,281,Lady Sarevess;3,544,377,544,398,Gelihast
+48|2|Blackfathom Deeps|Moonshrine Sanctum||4,400,501,400,522,Baron Aquanis;5,525,540,525,561,Twilight Lord Kelris;7,857,577,857,598,Aku'mai
+48|3|Blackfathom Deeps|The Forgotten Pool||6,588,206,588,227,Old Serra'kis
+70|1|Uldaman|Hall of the Keepers|677,484|1,535,485,535,506,Revelosh;2,586,615,586,636,The Lost Dwarves;3,374,494,374,515,Ironaya;4,290,399,290,420,Obsidian Sentinel;5,476,294,476,315,Ancient Stone Keeper;6,268,219,268,240,Galgann Firehammer;7,220,171,220,192,Grimlok
+70|2|Uldaman|Khaz'Goroth's Seat||8,554,337,554,358,Archaedas
+90|1|Gnomeregan|The Hall of Gears|646,183|1,780,448,780,469,Grubbis
+90|2|Gnomeregan|The Dormitory||2,761,311,761,332,Viscous Fallout;3,244,457,244,478,Electrocutioner 6000
+90|3|Gnomeregan|Launch Bay|867,321|4,433,590,433,611,Crowd Pummeler 9-60
+90|4|Gnomeregan|Tinkers' Court||5,312,203,312,224,Mekgineer Thermaplugg
+109|1|The Temple of Atal'Hakkar|The Temple of Atal'Hakkar|501,78|1,762,307,762,328,Jammal'an the Prophet;2,244,307,244,328,Avatar of Hakkar;3,672,586,672,607,Shade of Eranikus;4,501,323,501,344,Atal'alarion;5,458,268,458,289,Dreamscythe;6,489,241,489,220,Weaver;7,494,565,494,544,Morphaz;8,494,593,494,614,Hazzas
+129|1|Razorfen Downs|Razorfen Downs|245,127|1,595,227,595,248,Tuten'kash;2,862,312,862,333,Mordresh Fire Eye;3,344,446,344,467,Glutton;4,446,404,446,425,Amnennar the Coldbringer
+189|1|Scarlet Monastery|Graveyard|835,548|1,725,396,725,417,Interrogator Vishas;2,241,377,241,398,Bloodmage Thalnos
+189|2|Scarlet Monastery|Library|137,163|3,294,563,294,584,Houndmaster Loksey;4,835,499,835,520,Arcanist Doan
+189|3|Scarlet Monastery|Armory|625,630|5,788,72,788,93,Herod
+189|4|Scarlet Monastery|Cathedral|618,608|6,552,165,552,144,High Inquisitor Fairbanks;7,489,186,489,207,Scarlet Commander Mograine;8,493,109,493,88,High Inquisitor Whitemane
+209|1|Zul'Farrak|Zul'Farrak|566,592|1,647,185,647,206,Antu'sul;2,532,175,532,154,Theka the Martyr;3,443,118,443,97,Witch Doctor Zum'rah;4,297,109,210,130,Nekrum Gutchewer;5,316,119,316,154,Shadowpriest Sezz'ziz;6,337,300,337,321,Hydromancer Velratha;7,281,256,281,277,Gahz'rilla;8,423,220,423,241,Chief Ukorz Sandscalp;9,221,107,221,86,Sergeant Bly
+229|1|Blackrock Spire|Tazz'Alor||1,526,364,526,385,War Master Voone
+229|2|Blackrock Spire|Skitterweb Tunnels||2,554,463,554,442,Shadow Hunter Vosh'gajin;3,622,495,622,516,Mother Smolderweb
+229|3|Blackrock Spire|Hordemar City||4,387,394,387,415,Highlord Omokk
+229|4|Blackrock Spire|Hall of Blackhand|369,282|5,456,372,456,393,Urok Doomhowl
+229|5|Blackrock Spire|Halycon's Lair||6,541,564,541,585,Quartermaster Zigris;7,381,561,381,582,Halycon;8,396,530,396,509,Gizrul the Slavener
+229|6|Blackrock Spire|Chamber of Battle|303,144|9,576,401,576,422,Overlord Wyrmthalak;10,304,178,304,199,Pyroguard Emberseer;11,385,250,385,271,Solakar Flamewreath
+229|7|Blackrock Spire|Upper Blackrock Spire||12,485,170,485,191,Warchief Rend Blackhand;13,636,207,636,228,The Beast;14,347,335,347,356,General Drakkisath
+230|1|Blackrock Depths|Detention Block|334,527|1,475,616,475,637,High Interrogator Gerstahn;2,557,448,557,469,Lord Roccor;3,536,383,536,404,Houndmaster Grebmar;4,499,431,431,431,Ring of Law;5,252,357,252,378,Bael'Gar;6,565,208,565,229,Lord Incendius;7,636,141,636,162,Fineous Darkvire
+230|2|Blackrock Depths|Shadowforge City||8,550,634,550,655,Pyromancer Loregrain;9,604,441,604,462,Warder Stilgiss;10,507,471,507,492,Hurley Blackbreath;11,459,377,459,398,Phalanx;12,527,418,621,418,Ribbly Screwspigot;13,478,439,387,460,Plugger Spazzring;14,366,435,263,435,Golem Lord Argelmach;15,364,550,364,571,General Angerforge;16,539,324,539,345,Ambassador Flamelash;17,539,166,539,187,The Seven;18,798,79,798,100,Magmus;19,912,79,892,58,Emperor Dagran Thaurissan
+249|1|Onyxia's Lair|Onyxia's Lair|340,140|1,674,207,674,228,Onyxia
+289|1|Scholomance|The Reliquary||
+289|2|Scholomance|Chamber of Summoning||
+289|3|Scholomance|The Upper Study||
+289|4|Scholomance|Headmaster's Study||
+309|1|Zul'Gurub|Zul'Gurub|291,323|1,399,471,399,492,High Priestess Jeklik;2,511,359,511,380,High Priest Venoxis;3,511,520,405,520,High Priestess Mar'li;4,606,534,606,555,Bloodlord Mandokir;5,599,305,599,326,Edge of Madness;6,572,209,572,230,Gahz'ranka;7,646,209,646,188,High Priest Thekal;8,470,134,470,155,High Priestess Arlokk;9,315,163,315,184,Jin'do the Hexxer;10,499,264,499,285,Hakkar
+329|1|Stratholme|Crusader's Square|668,579|1,559,457,559,478,Postmaster Malown;2,606,209,606,230,Hearthsinger Forresten;3,736,134,736,155,The Unforgiven;4,501,119,501,140,Timmy the Cruel;5,299,274,299,295,Malor the Zealous;6,38,331,91,352,Cannon Master Willey;7,278,494,278,515,Archivist Galford;8,204,546,204,567,Balnazzar
+329|2|Stratholme|The Gauntlet|661,605|9,574,308,574,329,Nerub'enkan;10,747,313,747,334,Baroness Anastari;11,676,152,676,173,Maleki the Pallid;12,568,108,568,129,Magistrate Barthilas;13,457,133,457,112,Ramstein the Gorger;14,392,136,392,157,Baron Rivendare
+349|1|Maraudon|Caverns of Maraudon|622,186|1,363,66,363,87,Noxxion;2,167,230,167,251,Razorlash;3,379,471,379,492,Lord Vyletongue;6,511,355,511,376,Tinkerer Gizlock
+349|2|Maraudon|Zaetar's Grave||4,246,96,246,117,Celebras the Cursed;5,409,326,409,347,Landslide;7,415,546,415,567,Rotgrip;8,259,527,259,548,Princess Theradras
+389|1|Ragefire Chasm|Ragefire Chasm|612,47|1,697,433,697,454,Oggleflint;2,408,383,408,404,Taragaman the Hungerer;3,342,546,342,525,Jergosh the Invoker;4,421,577,421,598,Bazzalan
+409|1|Molten Core|Molten Core|263,149|1,660,250,660,272,Lucifron;2,696,158,696,179,Magmadar;3,332,324,332,345,Gehennas;4,316,461,316,482,Garr;5,560,570,560,591,Shazzrah;6,525,519,525,540,Baron Geddon;7,830,551,830,572,Sulfuron Harbinger;8,690,385,690,406,Golemagg the Incinerator;9,843,436,843,457,Majordomo Executus;10,563,357,563,378,Ragnaros
+429|1|Dire Maul|Warpwood Quarter|72,260|1,785,300,785,321,Pusillin;2,439,322,439,343,Zevrim Thornhoof
+429|2|Dire Maul|The Shrine of Eldretharr||3,576,497,576,518,Hydrospawn;4,538,478,538,457,Lethtendris;5,568,193,568,214,Alzzin the Wildshaper
+429|3|Dire Maul|Capital Gardens|933,479|6,337,359,337,380,Tendris Warpwood;7,204,519,204,540,Illyanna Ravenoak
+429|4|Dire Maul|Court of the Highborne||8,339,301,339,322,Magister Kalendris
+429|5|Dire Maul|Prison of Immol'Thar||9,350,385,350,406,Immol'thar;10,624,155,624,176,Prince Tortheldrin
+429|6|Dire Maul|Gordok Commons|720,605|11,697,508,697,529,Guard Mol'dar;12,613,463,613,484,Stomper Kreeg;13,495,522,495,543,Guard Fengus;14,267,382,267,403,Guard Slip'kik;15,319,338,319,359,Captain Kromcrush;16,320,203,320,224,Cho'Rush the Observer;17,320,153,320,174,King Gordok
+469|1|Blackwing Lair|Blackwing Lair 1|532,566|1,420,402,420,423,Razorgore the Untamed;2,333,184,333,205,Vaelastrasz the Corrupt
+469|2|Blackwing Lair|Blackwing Lair 2||
+469|3|Blackwing Lair|Blackwing Lair 3||3,507,412,507,433,Broodlord Lashlayer;4,465,287,465,308,Firemaw;5,350,140,350,161,Ebonroc
+469|4|Blackwing Lair|Blackwing Lair 4||6,356,248,356,269,Flamegor;7,395,485,395,506,Chromaggus;8,705,484,705,505,Nefarian
+509|1|Ruins of Ahn'Qiraj|Ruins of Ahn'Qiraj|611,74|1,565,239,565,260,Kurinnaxx;2,585,328,585,349,General Rajaxx;3,329,241,329,262,Moam;4,699,414,699,435,Buru the Gorger;5,618,605,618,626,Ayamiss the Hunter;6,430,465,430,486,Ossirian the Unscarred
+531|1|Temple of Ahn'Qiraj|Temple of Ahn'Qiraj 1||2,285,332,285,353,Silithid Royalty;3,446,224,446,245,Battleguard Sartura;4,624,146,624,167,Fankriss the Unyielding;5,723,120,723,141,Viscidus;6,436,336,436,357,Princess Huhuran;7,608,466,608,487,Twin Emperors;8,303,547,303,568,Ouro
+531|2|Temple of Ahn'Qiraj|Temple of Ahn'Qiraj 2|525,184|1,459,349,459,370,The Prophet Skeram
+531|3|Temple of Ahn'Qiraj|Temple of Ahn'Qiraj 3||9,572,418,572,439,C'thun
+533|1|Naxxramas|Construct Quarter||10,542,278,542,299,Patchwerk;11,617,355,617,376,Grobbulus;12,464,293,464,272,Gluth;13,266,97,266,118,Thaddius
+533|2|Naxxramas|Arachnid Quarter||1,308,314,308,335,Anub'Rekhan;2,443,241,443,262,Grand Widow Faerlina;3,688,102,688,123,Maexxna
+533|3|Naxxramas|Military Quarter||4,428,307,428,328,Instructor Razuvious;5,676,398,676,419,Gothik the Harvester;6,302,513,302,534,The Four Horsemen
+533|4|Naxxramas|Plague Quarter||7,347,377,347,398,Noth the Plaguebringer;8,499,305,499,326,Heigan the Unclean;9,762,189,762,210,Loatheb
+533|5|Naxxramas|Hub||
+533|6|Naxxramas|Frostwyrm Lair||14,566,451,566,472,Sapphiron;15,366,149,366,170,Kel'Thuzad
+2959|1|City of Dalaran|City of Dalaran||3,573,445,573,466,Arcane Anomaly;4,594,291,594,312,Arcanic Enigma;5,549,275,549,254,Unstable Sentinel;6,520,348,520,369,Fel Ancient;7,492,436,492,415,Mana Devourer;8,462,231,462,210,Shade of the Archmage
+2959|2|City of Dalaran|The Underbelly|188,559|1,538,342,538,363,Atrexis the Grave Knight;2,687,117,687,138,Lyn the Ignored
+2970|1|The Drowned City|The Drowned City|753,323|1,656,356,656,377,Zul'Alai;2,505,446,505,467,Var'Taka;3,538,255,538,276,Captain Dreadrise;4,390,352,390,373,Deathless Marrow;5,571,392,571,413,Primeval Elemental;6,284,354,284,333,Min'Loth the Serpent
+2974|1|Blackmaw Hold|Blackmaw Grove|296,410|1,448,446,448,467,Impaan the Imprisoner;3,594,385,594,406,Bonesnout the Unbroken
+2974|2|Blackmaw Hold|Festering Grotto||2,129,237,129,258,Withermaw
+2974|3|Blackmaw Hold|Fallen Grove||6,722,639,722,618,Unbound Spirit
+2974|4|Blackmaw Hold|Burrow||5,792,408,792,429,Blackmaw Behemoth
+2974|5|Blackmaw Hold|Elders' Cavern||4,623,153,623,174,Elder Shaman Bloodmane
+2974|6|Blackmaw Hold|Forbidden Magic||7,476,254,476,275,Varrox Bleakhoof
+2981|1|Hyjal Summit|Hyjal Summit||1,337,320,337,341,Bandalar;2,571,314,571,335,Ancient of Decay;3,748,319,748,340,Time-Lost Battalion;4,929,317,914,296,Sylvestris Dusksong;5,451,94,451,115,Old Gloomlurker;8,271,474,271,495,Anara Chillwind;9,200,601,200,622,Elder Minderel;10,100,588,100,567,Tracker Stillwind
+2981|2|Hyjal Summit|The Undergrove||6,354,220,354,241,Gharalis the Abyssal;7,781,491,781,512,Kathris the Haunted
+2981|3|Hyjal Summit|Emerald Antechamber||11,327,334,327,355,Council of Thorns
+2981|4|Hyjal Summit|Dreambound Pinnacle||12,501,334,501,355,Nythus the Dreambound
+2994|1|Alcaz Prison|Alcaz Prison|648,257|1,321,252,321,273,Tidemistress Ca'zass;2,544,522,544,543,Overseer Wrex;3,660,156,660,177,Blazeroar
+2998|1|Excavation Site: Wetlands|Excavation Site: Wetlands|862,190|1,544,272,544,293,Saltspine;2,335,317,335,338,Shadetooth;3,120,258,120,279,Highland Horror;4,353,428,353,449,Relic Guardian
+2999|1|Ruins of Lordaeron|Ruins of Lordaeron|602,168|1,686,273,686,294,Witherfang;2,582,453,582,474,The Baron;3,387,419,387,440,Viktor the Vile;4,417,345,417,366,The Abandoned;5,411,246,411,267,Bjork;6,468,406,468,385,Rath'mael
+3001|1|Shaper's Terrace|Shaper's Terrace|102,259|1,219,421,219,442,Cinder;2,189,151,189,172,Snowtalon;3,236,291,236,312,Titanosaur;4,615,271,615,292,Izha'Rel and Tor'Rel;5,521,229,521,250,Vitrix;6,784,396,784,417,Direhorn Matriarch;7,617,462,617,483,Thunderhoof;8,439,427,439,448,Venomridge;9,455,415,455,394,Bolt;10,697,381,697,360,Nanaya
+3039|1|Krol'dok Stronghold|Krol'dok Stronghold|239,510|1,319,474,319,453,Slavecrusher Grox;2,424,462,545,462,Twilight Commander Zarmok;3,613,366,613,387,War Handler Ashka;4,655,328,655,349,Tunk;5,439,331,439,352,Zalfan Moonshadow;6,391,377,391,398,Nar'gurk;7,598,304,598,283,Bossman Toof;8,663,128,663,149,Overlord Mugg
+3052|1|The Barrow Deeps|The Barrow Deeps|148,117|1,369,334,369,355,Chillhowl;2,529,498,529,519,Elder Tangleclaw;3,381,114,381,135,Khalith the Dreadspinner;4,372,164,372,185,Well of Sorrow;5,501,307,501,328,Amethrax;6,633,321,633,342,Del'lynar Songwood;7,615,223,615,244,Ravus and Darlissa;8,726,187,726,208,Sonya Darkhallow
+3065|1|Hall of Thanes|The Hall of Thanes|494,599|1,489,476,489,497,Faldrim Anvilmar;2,634,390,634,411,Magmatus;3,492,409,492,430,Plunder;4,489,249,489,270,Durgen Dirgehammer"/*end of bosses*/;
     }
 
     // Unde e jucatorul, dupa minimapul de pe ecran. In dungeonurile noi planul nostru e facut din aceleasi imagini ca minimapul,
@@ -1503,6 +1641,115 @@ namespace MinimapMonitor2
         int arrowSize = 100;                     // procente
         Rectangle smaller, bigger;               // butoanele ei din lista de taste de pe harta; goale cand lista e ascunsa
 
+        int bossSize = 100;                      // la fel, pentru bossi
+        bool bossNames = true;
+        Rectangle bossSmaller, bossBigger;
+        Dictionary<int, Bitmap> faces = new Dictionary<int, Bitmap>();   // fetele bossilor din dungeon-ul facesOf, rotunde
+        int facesOf;
+
+        void GrowBosses(int by)
+        {
+            bossSize = Math.Max(MenuView.MinArrow, Math.Min(MenuView.MaxArrow, bossSize + by));
+            DropFit(); SaveConfig(); Invalidate();
+        }
+
+        // Addonul fotografiaza o data fetele tuturor bossilor unui dungeon, cate 6 pe rand; aici le decupam.
+        void LoadFaces(int dungeon)
+        {
+            if (facesOf == dungeon) return;
+            facesOf = dungeon;
+            foreach (Bitmap b in faces.Values) b.Dispose();
+            faces.Clear();
+            string f = Path.Combine(MapDir, Link.KeyOf(true, dungeon, 24) + ".png");
+            if (!File.Exists(f)) return;
+            try
+            {
+                using (Bitmap sheet = new Bitmap(f))
+                    for (int n = 1; n <= 24; n++)
+                    {
+                        float w = sheet.Width / 6f, h = sheet.Height / 4f, d = sheet.Width * 150f / 1002;
+                        float x = ((n - 1) % 6 + 0.5f) * w - d / 2, y = ((n - 1) / 6 + 0.5f) * h - d / 2;
+                        int size = Math.Max(16, (int)d);
+                        Bitmap face = new Bitmap(size, size, PixelFormat.Format32bppPArgb);
+                        using (Graphics g = Graphics.FromImage(face))
+                        using (Bitmap cut = new Bitmap(size, size, PixelFormat.Format32bppPArgb))
+                        {
+                            using (Graphics q = Graphics.FromImage(cut)) { q.InterpolationMode = InterpolationMode.HighQualityBicubic; q.DrawImage(sheet, new RectangleF(0, 0, size, size), new RectangleF(x, y, d, d), GraphicsUnit.Pixel); }
+                            g.SmoothingMode = SmoothingMode.AntiAlias;
+                            using (TextureBrush t = new TextureBrush(cut)) g.FillEllipse(t, 0.5f, 0.5f, size - 1, size - 1);
+                        }
+                        faces[n] = face;
+                    }
+            }
+            catch (Exception) { }
+        }
+
+        // Bossii, numele lor si intrarile, peste plan; planul incepe la left, top si are w pe h pixeli.
+        void DrawBosses(Graphics g, float left, float top, float w, float h)
+        {
+            Floor f = Floor.Of(mapKey);
+            if (f == null) return;
+            LoadFaces(f.Dungeon);
+            float u = w / 1002, v = h / 668, much = bossSize / 100f;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.InterpolationMode = InterpolationMode.HighQualityBilinear;
+            foreach (Floor.Boss b in f.Bosses)
+            {
+                // Doi bossi apropiati primesc cercuri mai mici, ca sa se vada amandoi.
+                float size = 34 * much;
+                foreach (Floor.Boss o in f.Bosses)
+                    if (o != b) size = Math.Min(size, Math.Max(20 * Math.Min(1, much), (float)Math.Sqrt((o.X - b.X) * (o.X - b.X) + (o.Y - b.Y) * (o.Y - b.Y))));
+                float r = size / 2 * u, x = left + b.X * u, y = top + b.Y * v, ring = Math.Max(1.5f, r * 0.12f);
+                Bitmap face;
+                using (Brush back = new SolidBrush(Theme.Orange)) g.FillEllipse(back, x - r, y - r, r * 2, r * 2);
+                r -= ring;
+                if (faces.TryGetValue(b.N, out face)) g.DrawImage(face, x - r, y - r, r * 2, r * 2);
+                else
+                {
+                    using (Brush back = new SolidBrush(Theme.Card)) g.FillEllipse(back, x - r, y - r, r * 2, r * 2);
+                    Theme.DrawText(g, b.Name.Substring(0, 1), Math.Max(8, r), FontStyle.Regular, Theme.Text, new RectangleF(x - r, y - r, r * 2, r * 2), StringAlignment.Center);
+                }
+            }
+            // Un X pe cei omorati.
+            int dead = link != null && linked ? link.Dead : 0;
+            foreach (Floor.Boss b in f.Bosses)
+            {
+                if (b.N > 21 || (dead >> (21 - b.N) & 1) == 0) continue;
+                float a = 10 * much * u, x = left + b.X * u, y = top + b.Y * v;
+                foreach (bool under in new bool[] { true, false })
+                    using (Pen p = new Pen(under ? Color.FromArgb(220, 0, 0, 0) : Color.FromArgb(0xF0, 0x3E, 0x36), (under ? 7.5f : 4.5f) * much * u))
+                    {
+                        p.StartCap = p.EndCap = LineCap.Round;
+                        g.DrawLine(p, x - a, y - a, x + a, y + a); g.DrawLine(p, x - a, y + a, x + a, y - a);
+                    }
+            }
+            if (bossNames)
+                foreach (Floor.Boss b in f.Bosses)
+                {
+                    float px = Math.Max(10, 12 * u * (0.5f + much / 2));
+                    Outlined(g, b.Name, px, Theme.Text, left + b.TextX * u, top + b.Y * v + Math.Sign(b.TextY - b.Y) * (17 * much * u + px * 0.62f));
+                }
+            Outlined(g, f.Title, Math.Max(11, 15 * u), Theme.Orange, left + w / 2, top + h - Math.Max(11, 15 * u));
+            foreach (PointF d in f.Doors) Outlined(g, "ENTRANCE", Math.Max(10, 13 * u), Color.FromArgb(0x66, 0xF2, 0x7A), left + d.X * u, top + d.Y * v);
+        }
+
+        // Text alb cu margine neagra, cu mijlocul in x, y.
+        static void Outlined(Graphics g, string t, float px, Color c, float x, float y)
+        {
+            using (Font f = Theme.Make(px, FontStyle.Regular))
+            using (GraphicsPath path = new GraphicsPath())
+            using (StringFormat sf = new StringFormat())
+            using (Pen edge = new Pen(Color.FromArgb(230, 0, 0, 0), Math.Max(2.5f, px / 5)))
+            using (Brush ink = new SolidBrush(c))
+            {
+                sf.Alignment = sf.LineAlignment = StringAlignment.Center;
+                edge.LineJoin = LineJoin.Round;
+                path.AddString(t, f.FontFamily, (int)f.Style, px, new PointF(x, y), sf);
+                g.DrawPath(edge, path);
+                g.FillPath(ink, path);
+            }
+        }
+
         void GrowArrow(int by)
         {
             arrowSize = Math.Max(MenuView.MinArrow, Math.Min(MenuView.MaxArrow, arrowSize + by));
@@ -1842,6 +2089,8 @@ namespace MinimapMonitor2
             bool wasDungeon = Dungeon, wasLive = Live;
             Link old = link;
             UseMini(l);
+            if (l.Capture && old != null) l.Dead = old.Dead;
+            if (old != null && old.Dead != l.Dead) { DropFit(); Invalidate(); }
             link = l; linkTime = DateTime.UtcNow;
             if (old == null || old.InInstance != l.InInstance || old.Map != l.Map || old.Page != l.Page) viewPage = 0;
             string key = Link.KeyOf(l.InInstance, l.Map, viewPage > 0 ? viewPage : l.Page);
@@ -1898,6 +2147,7 @@ namespace MinimapMonitor2
                 }
                 catch (Exception) { }
                 mini.Changed();
+                if (pendingKey.EndsWith("-24", StringComparison.Ordinal)) { facesOf = 0; DropFit(); Invalidate(); }
                 if (pendingKey == mapKey) SetMapImage(done); else done.Dispose();
                 return;
             }
@@ -2031,6 +2281,7 @@ namespace MinimapMonitor2
                         q.InterpolationMode = InterpolationMode.HighQualityBicubic;
                         q.PixelOffsetMode = PixelOffsetMode.HighQuality;
                         q.DrawImage(mapImage, new Rectangle(Point.Empty, fit.Size));
+                        DrawBosses(q, 0, 0, fit.Width, fit.Height);
                     }
                 }
                 g.DrawImage(mapFit, fit);
@@ -2042,6 +2293,7 @@ namespace MinimapMonitor2
                 RectangleF from = new RectangleF((float)((to.X - left) * k), (float)((to.Y - top) * k), (float)(to.Width * k), (float)(to.Height * k));
                 g.InterpolationMode = InterpolationMode.Bilinear;
                 g.DrawImage(mapImage, to, from, GraphicsUnit.Pixel);
+                DrawBosses(g, (float)left, (float)top, (float)w, (float)h);
             }
             if (Dungeon)
             {
@@ -2267,7 +2519,7 @@ namespace MinimapMonitor2
                     long v = m.LParam.ToInt64();
                     Point p = PointToClient(new Point((short)(v & 0xFFFF), (short)((v >> 16) & 0xFFFF)));
                     const int edge = 12;
-                    if (smaller.Contains(p) || bigger.Contains(p)) { m.Result = new IntPtr(1); return; }   // butoanele de pe harta
+                    if (smaller.Contains(p) || bigger.Contains(p) || bossSmaller.Contains(p) || bossBigger.Contains(p)) { m.Result = new IntPtr(1); return; }   // butoanele de pe harta
                     bool l = p.X < edge, r = p.X >= ClientSize.Width - edge;
                     bool t = p.Y < edge, b = p.Y >= ClientSize.Height - edge;
                     int hit = mapFull ? 1 : 2;   // interior: fix pe tot monitorul, mutabil ca fereastra
@@ -2329,12 +2581,13 @@ namespace MinimapMonitor2
             base.OnMouseDown(e);
             if (e.Button != MouseButtons.Left || mode != Mode.Map) return;
             if (smaller.Contains(e.Location)) GrowArrow(-10); else if (bigger.Contains(e.Location)) GrowArrow(10);
+            else if (bossSmaller.Contains(e.Location)) GrowBosses(-10); else if (bossBigger.Contains(e.Location)) GrowBosses(10);
         }
 
         protected override void OnMouseDoubleClick(MouseEventArgs e)
         {
             base.OnMouseDoubleClick(e);
-            if (smaller.Contains(e.Location) || bigger.Contains(e.Location)) return;
+            if (smaller.Contains(e.Location) || bigger.Contains(e.Location) || bossSmaller.Contains(e.Location) || bossBigger.Contains(e.Location)) return;
             if (e.Button == MouseButtons.Left) ToggleFull();
         }
 
@@ -2484,8 +2737,9 @@ namespace MinimapMonitor2
                 case Keys.H: help = !help; SaveConfig(); Invalidate(); return true;
                 case Keys.Left: if (mode == Mode.Map) GrowArrow(-10); else Nudge(-1, 0, 0); return true;
                 case Keys.Right: if (mode == Mode.Map) GrowArrow(10); else Nudge(1, 0, 0); return true;
-                case Keys.Up: Nudge(0, -1, 0); return true;
-                case Keys.Down: Nudge(0, 1, 0); return true;
+                case Keys.Up: if (mode == Mode.Map) GrowBosses(10); else Nudge(0, -1, 0); return true;
+                case Keys.Down: if (mode == Mode.Map) GrowBosses(-10); else Nudge(0, 1, 0); return true;
+                case Keys.N: if (mode != Mode.Map) break; bossNames = !bossNames; DropFit(); SaveConfig(); Invalidate(); return true;
                 case Keys.Add: case Keys.Oemplus: case Keys.Oemplus | Keys.Shift: ZoomBy(true); return true;
                 case Keys.Subtract: case Keys.OemMinus: ZoomBy(false); return true;
             }
@@ -2501,14 +2755,14 @@ namespace MinimapMonitor2
                 using (Pen rim = new Pen(Theme.Orange, 2)) e.Graphics.DrawRectangle(rim, 1, 1, ClientSize.Width - 2, ClientSize.Height - 2);
             }
             string t = status;
-            smaller = bigger = Rectangle.Empty;
+            smaller = bigger = bossSmaller = bossBigger = Rectangle.Empty;
             bool keys = help && ClientSize.Width >= 800 && ClientSize.Height >= 450 && mode != Mode.Menu;
             // Intr-o fereastra mica textul ar acoperi harta.
             if (keys) t += (t.Length > 0 ? "\n\n" : "") + (mode == Mode.Minimap
                 ? "S  -  select minimap\nWheel, + / -  -  zoom\nArrows  -  move\n2  -  Map"
                 : (linked ? (Live || Journal ? "Live dungeon map" : "Addon: connected") : "Addon: sleeping or not found") + (wheelResize ? "\nWheel  -  resize" + (Dungeon ? "" : "\nCtrl + wheel, + / -  -  zoom") : (Dungeon ? "" : "\nWheel, + / -  -  zoom") + "\nCtrl + wheel  -  resize")
                     + "\nP  -  next size\nDrag edges  -  resize\nR / double-click  -  " + (mapFull ? "window" : "full screen")
-                    + (mapFull ? "" : "\nDrag inside  -  move") + (Dungeon ? "\nPageUp / PageDown  -  floor" : "") + "\n1  -  Minimap\nLeft / Right  -  arrow size")
+                    + (mapFull ? "" : "\nDrag inside  -  move") + (Dungeon ? "\nPageUp / PageDown  -  floor" : "") + "\n1  -  Minimap\nLeft / Right  -  arrow size\nUp / Down  -  boss size\nN  -  " + (bossNames ? "hide" : "show") + " boss names")
                 + "\nM  -  other monitor\nH  -  hide this text\nEsc  -  menu";
             if (t.Length == 0 || mode == Mode.Menu) return;
             Graphics g = e.Graphics;
@@ -2523,8 +2777,9 @@ namespace MinimapMonitor2
                 Theme.DrawLogo(g, new RectangleF(28, 25, 36, 36));
                 Theme.DrawText(g, "HdR Map", 18, FontStyle.Regular, Theme.Text, new RectangleF(68, 20, 138, 46), StringAlignment.Near);
                 SizeF z = g.MeasureString(t, f);
-                bool size = keys && mode == Mode.Map;
-                float wide = z.Width + 28, high = z.Height + 20 + (size ? 46 : 0);
+                // Intr-o fereastra scunda raman doar tastele.
+                bool size = keys && mode == Mode.Map && 66 + z.Height + 20 + 86 < ClientSize.Height;
+                float wide = z.Width + 28, high = z.Height + 20 + (size ? 86 : 0);
                 g.FillRectangle(back, 20, 66, wide, high);
                 g.FillRectangle(bar, 20, 66, wide, 2);
                 // Starea addonului, verde sau rosie, si tastele folosite des, portocalii.
@@ -2539,21 +2794,28 @@ namespace MinimapMonitor2
                         g.DrawString(w, f, b, 34, 76 + i * z.Height / rows.Length);
                     }
                 if (!size) return;
-                // Marimea sagetii, cu sageata de pe harta schimbata pe loc.
-                int y = (int)(66 + high) - 46;
-                smaller = new Rectangle(92, y, 36, 34); bigger = new Rectangle(194, y, 36, 34);
-                Theme.DrawText(g, "Arrow", 17, FontStyle.Regular, Theme.Text, new RectangleF(32, y, 60, 34), StringAlignment.Near);
-                Theme.DrawText(g, arrowSize + "%", 17, FontStyle.Regular, Theme.Text, new RectangleF(128, y, 66, 34), StringAlignment.Center);
-                foreach (Rectangle b in new Rectangle[] { smaller, bigger })
+                // Marimea sagetii si a bossilor, schimbata pe loc pe harta.
+                int y = (int)(66 + high) - 86;
+                Sizer(g, "Arrow", arrowSize, y, out smaller, out bigger);
+                Sizer(g, "Bosses", bossSize, y + 40, out bossSmaller, out bossBigger);
+            }
+        }
+
+        static void Sizer(Graphics g, string name, int now, int y, out Rectangle less, out Rectangle more)
+        {
+            less = new Rectangle(100, y, 36, 34); more = new Rectangle(202, y, 36, 34);
+            Theme.DrawText(g, name, 17, FontStyle.Regular, Theme.Text, new RectangleF(32, y, 68, 34), StringAlignment.Near);
+            Theme.DrawText(g, now + "%", 17, FontStyle.Regular, Theme.Text, new RectangleF(136, y, 66, 34), StringAlignment.Center);
+            for (int i = 0; i < 2; i++)
+            {
+                Rectangle b = i == 1 ? more : less;
+                bool can = i == 1 ? now < MenuView.MaxArrow : now > MenuView.MinArrow;
+                Theme.DrawBox(g, b, 6, Theme.Card, can ? Theme.Orange : Theme.Line);
+                int mx = b.X + b.Width / 2, my = b.Y + b.Height / 2;
+                using (Pen p = new Pen(can ? Theme.Text : Theme.Edge, 2))
                 {
-                    bool more = b == bigger, can = more ? arrowSize < MenuView.MaxArrow : arrowSize > MenuView.MinArrow;
-                    Theme.DrawBox(g, b, 6, Theme.Card, can ? Theme.Orange : Theme.Line);
-                    int mx = b.X + b.Width / 2, my = b.Y + b.Height / 2;
-                    using (Pen p = new Pen(can ? Theme.Text : Theme.Edge, 2))
-                    {
-                        g.DrawLine(p, mx - 6, my, mx + 6, my);
-                        if (more) g.DrawLine(p, mx, my - 6, mx, my + 6);
-                    }
+                    g.DrawLine(p, mx - 6, my, mx + 6, my);
+                    if (i == 1) g.DrawLine(p, mx, my - 6, mx, my + 6);
                 }
             }
         }
@@ -2590,6 +2852,7 @@ namespace MinimapMonitor2
                     spot = Math.Max(-1, Math.Min(8, int.Parse(a[13], inv)));
                     wheelResize = a[14].Trim() == "1"; onTop = a[15].Trim() == "1";
                     if (a.Length > 16) arrowSize = Math.Max(MenuView.MinArrow, Math.Min(MenuView.MaxArrow, int.Parse(a[16], inv)));
+                    if (a.Length > 18) { bossSize = Math.Max(MenuView.MinArrow, Math.Min(MenuView.MaxArrow, int.Parse(a[17], inv))); bossNames = a[18].Trim() == "1"; }
                 }
                 else if (a.Length > 9 && double.Parse(a[9], inv) > 0) { preset = 4; spot = -1; }   // fereastra dintr-o versiune mai veche
                 if (a.Length > 10)
@@ -2613,7 +2876,7 @@ namespace MinimapMonitor2
                     fromRight.ToString("R", inv), fromTop.ToString("R", inv), side.ToString("R", inv),
                     screenIndex.ToString(inv), help ? "1" : "0", zoom.ToString("R", inv),
                     mapFull ? "1" : "0", winX.ToString("R", inv), winY.ToString("R", inv), winW.ToString("R", inv), winH.ToString("R", inv), auto ? "1" : "0",
-                    preset.ToString(inv), spot.ToString(inv), wheelResize ? "1" : "0", onTop ? "1" : "0", arrowSize.ToString(inv) }));
+                    preset.ToString(inv), spot.ToString(inv), wheelResize ? "1" : "0", onTop ? "1" : "0", arrowSize.ToString(inv), bossSize.ToString(inv), bossNames ? "1" : "0" }));
             }
             catch (IOException) { }
             catch (UnauthorizedAccessException) { }
