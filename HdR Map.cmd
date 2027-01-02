@@ -1229,11 +1229,12 @@ namespace MinimapMonitor2
                 l.Map = ids[over]; l.X = last.X; l.Y = last.Y; l.HasPos = true; l.Stale = age > 1.2;
                 Array.Clear(l.Class, 0, l.Class.Length);   // locurile grupului sunt pe etajul addonului
             }
-            else if (last != null && age < 60)
+            else if (last != null && (age < 60 || !had))
             {
                 // Fara pozitie de la addon, sau daca a sarit in alt loc de la ultima copie: locul de pe minimap, pana la urmatoarea cautare.
                 bool jumped = !had || !shotHad || Math.Abs(x - shotX) + Math.Abs(y - shotY) > 0.06;
-                if (jumped && age < 1.2) { l.X = last.X; l.Y = last.Y; l.HasPos = true; l.Stale = false; }
+                // Fara addon (jocul 1.60.2) ramanem, sters, unde ne-am vazut ultima data.
+                if (jumped && (age < 1.2 || !had)) { l.X = last.X; l.Y = last.Y; l.HasPos = true; l.Stale = age >= 1.2; }
                 else if (!jumped && (age < 1.2 || l.Stale))
                 {
                     l.X = Math.Max(0, Math.Min(1, x + offX)); l.Y = Math.Max(0, Math.Min(1, y + offY));

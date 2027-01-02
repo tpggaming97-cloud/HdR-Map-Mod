@@ -660,10 +660,13 @@ local function Journal()
     return type(dj) == "table" and type(dj.IsWorldMapOverlayAttached) == "function" and dj or nil
 end
 
+-- Can we measure the position here? From 1.60.2 on the game keeps the tracking arrow to itself (C_Navigation is closed to addons): then
+-- the window finds us by the minimap alone.
+local function CanMeasure() return ns.Live and ns.Live.Available() or false end
+
 -- Do we work out the position ourselves? Not where DungeonJournal does it: two addons would fight over the same arrow.
 local takenOver           -- DungeonJournal is there, but we do the position in this dungeon
 local function Own()
-    if not (ns.Live and ns.Live.Available()) then return false end
     if not Journal() or takenOver then return true end
     local db = _G.ForeverDungeonJournalDB
     return type(db) == "table" and db.livePositionOff == true
@@ -686,7 +689,7 @@ end
 local function TakeOver(now, dot)
     if Own() or not enabled or dot == "fresh" then lastDot = now; return end
     lastDot = lastDot or now
-    if now - lastDot < (dot and 3 or 1) * TAKE_OVER or not (ns.Live and ns.Live.Available()) then return end
+    if now - lastDot < (dot and 3 or 1) * TAKE_OVER then return end
     local dj = Journal()
     takenOver = state.map
     if dj and type(dj.LivePositionOff) == "function" then
@@ -863,7 +866,7 @@ local function FindLiveMap(open)
         here31 = nil
         if state.instance and state.map and exact then
             here31 = { own = true, instance = state.map, id = PlanId(state.map, state.page), x = exact.x, y = exact.y, stale = exact.old }
-        elseif state.instance and state.map and not state.hasPos and MinimapOnPlan() then
+        elseif state.instance and state.map and not (state.hasPos and CanMeasure()) and MinimapOnPlan() then
             here31 = { own = true, instance = state.map, id = PlanId(state.map, state.page) }   -- the window can find us by the minimap
         end
         local x, y, part, wide
@@ -1473,6 +1476,14 @@ end
 function FindExact(now, roomU, roomV)
     exact = nil
     if not (enabled and Own()) then ns.Live.Stop(); return end
+    if not CanMeasure() then
+        if liveIn ~= state.map then
+            liveIn = state.map
+            local _, page = Before(roomU, roomV)
+            if page and not roomU and now >= heldUntil then state.page = page end
+        end
+        return
+    end
     if liveIn ~= state.map then liveIn = state.map; ns.Live.Stop() end
     if not ns.Live.Running() then
         local at = {}
@@ -1623,7 +1634,7 @@ Layout()
 function ns.Info()
     local name = state.instance and Plain((GetInstanceInfo())) or nil
     return { on = enabled, world = StaysAwake(), small = smallMode == "shown", inside = state.instance, place = type(name) == "string" and name or nil,
-        exact = here31 ~= nil and here31.x ~= nil, room = state.hasPos and not here31, own = Own(), ready = Own() or Journal() ~= nil,
+        exact = here31 ~= nil and here31.x ~= nil, room = state.hasPos and not here31, own = Own(), ready = Own() or Journal() ~= nil, mini = here31 ~= nil and here31.own and not here31.x,
         plans = HdRMapModDB and HdRMapModDB.plans or false }
 end
 
@@ -1679,8 +1690,11 @@ SlashCmdList.HDRMAPMOD = function(msg)
     end
     if state.instance then
         if Own() then
-            Say(here31 and ("live position %.1f, %.1f%s."):format(here31.x * 100, here31.y * 100, here31.stale and " (estimated)" or "") or "showing the plan and your room.")
-            Say(ns.Live.Status() .. ".")
+            Say(here31 and here31.x and ("live position %.1f, %.1f%s."):format(here31.x * 100, here31.y * 100, here31.stale and " (estimated)" or "") or "showing the plan and your room.")
+            Say(CanMeasure() and ns.Live.Status() .. "."
+                or state.mini and "the HdR Map window finds you by the minimap. Keep it on the screen, uncovered, with Rotate Minimap off."
+                or Photos()[state.map .. ":" .. state.page] and "the minimap cannot be used now: show it, and switch Rotate Minimap off."
+                or "the HdR Map window finds you by the minimap, once this floor has its picture: stand still out of combat for a few seconds.")
             local d = ns.Dungeons[state.map or 0]
             if d and not here31 and ns.Live.Get() and not OnPlan(state.map, state.page, 0, 0) then
                 Say("this map does not know yet where you are on it. Open M, hold Alt and click on the spot where you stand, then do it again from a second place far away. Only once per floor.")

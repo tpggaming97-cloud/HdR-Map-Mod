@@ -561,7 +561,7 @@ local function HomePage()
             place:SetText(name)
         end
         spot:SetText(x and y and ("%.1f, %.1f"):format(x * 100, y * 100)
-            or s.inside and (s.exact and (s.own and "Exact position" or "Exact position, from DungeonJournal") or s.room and "The room you are in" or (s.own and "Looking for your position..." or "No position yet: open and close the map (M) once"))
+            or s.inside and (s.exact and (s.own and "Exact position" or "Exact position, from DungeonJournal") or s.mini and "Found by the minimap, on monitor 2" or s.room and "The room you are in" or (s.own and "Looking for your position..." or "No position yet: open and close the map (M) once"))
             or "No position here")
         dot:SetShown(x ~= nil and y ~= nil)
         ring:SetShown(x ~= nil and y ~= nil)

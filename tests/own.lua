@@ -103,6 +103,23 @@ do
   assert(not on and dj.LivePositionOff == off and changed == 2, "not given back")
   inst = true; strip.scripts.OnEvent(strip, "PLAYER_ENTERING_WORLD"); run("T-again", 30); assert(not on, "taken over at once")
 end
+-- the game closes its arrow to addons (1.60.2): every floor gets its pictures and the window finds us by the minimap alone
+do
+  inst = false; strip.scripts.OnEvent(strip, "PLAYER_ENTERING_WORLD"); run("U-out", 60)
+  ForeverDungeonJournal_NS = nil; live, combat, open = nil, false, false
+  ns.Live.Available = function() return false end; ns.Live.Start = function() error("started") end
+  HdRMapModDB.photos = {}; HdRMapModDB.trace = nil; sub = ""
+  Minimap = setmetatable({ IsVisible = function() return true end, GetZoom = function() return 0 end }, { __index = frames.HdRMapPlan })
+  for _, id in ipairs({ 389, 36, 2970 }) do
+    inst, iid = false, id; run("U-out", 60); inst = true; strip.scripts.OnEvent(strip, "PLAYER_ENTERING_WORLD")
+    run("U-photo", 200)
+    local key = id .. ":" .. state.page
+    assert(HdRMapModDB.photos[key], "no picture of " .. key); assert(not ns.Dungeons[id].pages[state.page].slices or HdRMapModDB.photos["r" .. key], "no sheet of " .. key)
+    assert(state.mini, "minimap not sent in " .. id)
+  end
+  SlashCmdList.HDRMAPMOD("status")
+  print("without the arrow, by the minimap alone: ok")
+end
 print("DungeonJournal and our own position do not meet: ok")
 ]]
 assert(loadstring(head .. body, "=own"))(dir)
