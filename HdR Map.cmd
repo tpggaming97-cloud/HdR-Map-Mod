@@ -1154,6 +1154,105 @@ namespace MinimapMonitor2
         }
     }
 
+    // Incotro se uita jucatorul: jocul nu le spune addonurilor in dungeon, dar sageata din centrul minimapului o arata. O desenam noi
+    // (varf alb, cerc inchis cu margine deschisa la coada), rotita din 8 in 8 grade, si o cautam in mijlocul imaginii.
+    public class Heading
+    {
+        double size;                             // latura imaginii jocului cu sageata, in pixeli; 0 cat nu o stim
+        int miss, seen;
+        double last; DateTime when = DateTime.MinValue;
+        readonly double[] sums = new double[20]; // cat de bine s-a potrivit fiecare marime pana acum
+        // Cat de deschis e un punct al sagetii, in unitati de 1/32 din imagine, cu varful in sus; -1: nu e din sageata.
+        const double Rim = 1.8;                  // marginea inchisa din jurul sagetii
+        static double Ink(double x, double y)
+        {
+            double a = Math.Abs(x + 0.5), r = Math.Sqrt(a * a + (y - 4.8) * (y - 4.8));
+            if (r < 2.7) return 0.06;
+            if (r < 3.2) return 0.64;
+            double half = (y + 8.1) * 0.52;      // jumatate din latimea varfului aici
+            if (y > -8.1 && y < 3.9 && a < half) return a < 1.2 ? 0.68 : 0.43;
+            if (r < 3.2 + Rim || y > -8.1 - 1.4 * Rim && y < 3.9 + Rim && a < half + Rim) return 0.03;
+            return -1;
+        }
+        // Potrivirea sagetii la un unghi (grade spre stanga fata de nord) si o marime, cu centrul mutat putin.
+        static double Fit(double[] g, int n, double size, double turn, double cx, double cy)
+        {
+            double k = 32 / size, c = Math.Cos(turn * Math.PI / 180), s = Math.Sin(turn * Math.PI / 180);
+            int reach = (int)Math.Ceiling(size * 0.36);
+            double sa = 0, sb = 0, saa = 0, sbb = 0, sab = 0; int m = 0;
+            for (int y = -reach; y <= reach; y++)
+                for (int x = -reach; x <= reach; x++)
+                {
+                    int ix = (int)cx + x, iy = (int)cy + y;
+                    double ex = ix + 0.5 - cx, ey = iy + 0.5 - cy, want = Ink((ex * c - ey * s) * k, (ex * s + ey * c) * k);
+                    if (want < 0) continue;              // in jur sunt pamantul si punctele altora: nu spun nimic
+                    if (ix < 0 || iy < 0 || ix >= n || iy >= n) return -1;
+                    double b = g[iy * n + ix];
+                    sa += want; sb += b; saa += want * want; sbb += b * b; sab += want * b; m++;
+                }
+            double va = saa - sa * sa / m, vb = sbb - sb * sb / m;
+            return m < 40 || va < 1e-6 || vb < 1e-4 * m ? -1 : (sab - sa * sb / m) / Math.Sqrt(va * vb);
+        }
+
+        public double Score, Other;
+        // Grade spre stanga fata de nord, sau NaN daca sageata nu se vede clar.
+        public double Read(Bitmap shot)
+        {
+            int n = Math.Min(120, Math.Min(shot.Width, shot.Height)), left = (shot.Width - n) / 2, top = (shot.Height - n) / 2;
+            double[] g = new double[n * n];
+            BitmapData d = shot.LockBits(new Rectangle(0, 0, shot.Width, shot.Height), ImageLockMode.ReadOnly, PixelFormat.Format32bppRgb);
+            try
+            {
+                byte[] row = new byte[n * 4];
+                for (int y = 0; y < n; y++)
+                {
+                    System.Runtime.InteropServices.Marshal.Copy(new IntPtr(d.Scan0.ToInt64() + (long)(top + y) * d.Stride + left * 4), row, 0, row.Length);
+                    for (int x = 0; x < n; x++) g[y * n + x] = Math.Min(row[x * 4], Math.Min(row[x * 4 + 1], row[x * 4 + 2])) / 255.0;   // cat alb e
+                }
+            }
+            finally { shot.UnlockBits(d); }
+            double mid = n / 2.0, best = -1, bt = 0, bs = 0, bx = mid, by = mid;
+            List<double[]> all = new List<double[]>();
+            double low = size > 0 ? size / 1.05 : 18, high = size > 0 ? size * 1.06 : Math.Min(96, n * 1.3), grow = size > 0 ? 1.05 : 1.1;
+            int at0 = 0;
+            for (double z = low; z <= high; z *= grow, at0++)
+            {
+                double top0 = -1;
+                for (int t = 0; t < 360; t += 12)
+                    for (int dy = -1; dy <= 1; dy++)
+                        for (int dx = -1; dx <= 1; dx++)
+                        {
+                            double v = Fit(g, n, z, t, mid + dx * z / 24, mid + dy * z / 24);
+                            all.Add(new double[] { v, t });
+                            if (v > top0) top0 = v;
+                            if (v > best) { best = v; bt = t; bs = z; bx = mid + dx * z / 24; by = mid + dy * z / 24; }
+                        }
+                if (size == 0) sums[at0] += top0;
+            }
+            // Marimea ramane aceeasi: dupa cateva imagini o stim pe cea care se potriveste mereu.
+            if (size == 0 && ++seen >= 8)
+            {
+                int m0 = 0;
+                for (int i = 1; i < at0; i++) if (sums[i] > sums[m0]) m0 = i;
+                size = low * Math.Pow(1.1, m0); Array.Clear(sums, 0, sums.Length); seen = 0;
+            }
+            Other = -1;
+            foreach (double[] a in all) if (Math.Abs((a[1] - bt + 540) % 360 - 180) > 50 && a[0] > Other) Other = a[0];
+            for (double step = 6; step >= 1.5; step /= 2)
+            {
+                double at = bt;
+                foreach (double t in new double[] { at - step, at + step }) { double v = Fit(g, n, bs, t, bx, by); if (v > best) { best = v; bt = t; } }
+            }
+            Score = best;
+            // Un unghi aproape de cel de dinainte cere mai putina siguranta decat unul nou.
+            bool near = (DateTime.UtcNow - when).TotalSeconds < 1.5 && Math.Abs((bt - last + 900) % 360 - 180) < 45;
+            if (best < 0.6 || best - Other < (near ? 0.04 : 0.1)) { if (++miss > 40) { size = 0; miss = 0; } return double.NaN; }
+            miss = 0; when = DateTime.UtcNow; last = (bt + 360) % 360;
+            return last;
+        }
+        public double Size { get { return size; } set { size = value; } }
+    }
+
     // Locul dupa minimap: cautat pe alt fir, de cateva ori pe secunda. Intre doua cautari punctul merge cu pozitia de la addon,
     // mutata cu cat a gresit ea ultima data. Daca minimapul nu se potriveste deloc pe etajul spus de addon, se cauta si pe celelalte
     // etaje ale dungeon-ului; cand unul se potriveste, il aratam pe acela.
@@ -1180,6 +1279,8 @@ namespace MinimapMonitor2
         bool shotHad;
         DateTime good = DateTime.MinValue, next = DateTime.MinValue, since = DateTime.MinValue, back = DateTime.MinValue;
 
+        readonly Heading heading = new Heading();
+        double turned; long turnedAt;            // incotro se uita jucatorul si cand am vazut asta (sub gate)
         bool reload;                             // imaginea unui etaj s-a schimbat
         public void Changed() { reload = true; }
         // Fisierul planului unui etaj care nu a fost inca fotografiat cu pozitie exacta: poza pe camere, cu acelasi desen.
@@ -1222,6 +1323,7 @@ namespace MinimapMonitor2
                     offX += (ex - offX) * k; offY += (ey - offY) * k;
                 }
             }
+            lock (gate) if (!l.HasFacing && DateTime.UtcNow.Ticks - turnedAt < 2 * TimeSpan.TicksPerSecond) { l.HasFacing = true; l.Facing = turned; }
             double age = (DateTime.UtcNow - good).TotalSeconds;
             if (over != "" && (age > 4 || !ids.ContainsKey(over))) Forget();
             if (over != "" && last != null)
@@ -1298,6 +1400,8 @@ namespace MinimapMonitor2
             {
                 try
                 {
+                    double look = heading.Read(shot);
+                    lock (gate) if (!double.IsNaN(look)) { turned = look; turnedAt = DateTime.UtcNow.Ticks; }
                     Ready(finder, ref finderKey, here);
                     MiniFind.Spot s = finder.Find(shot, partHere, near);
                     lock (gate) { if (mine == turn && s != null) { found = s; foundOn = here; fresh = true; } }
@@ -1692,7 +1796,7 @@ namespace MinimapMonitor2
             if (old == null || old.InInstance != l.InInstance || old.Map != l.Map || old.Page != l.Page) viewPage = 0;
             string key = Link.KeyOf(l.InInstance, l.Map, viewPage > 0 ? viewPage : l.Page);
             if (l.Map != 0 && key != mapKey) { mapKey = key; arrow = false; Array.Clear(mate, 0, 4); LoadMapImage(); }
-            if (old == null || old.Scan != l.Scan || (l.InInstance && (old.HasPos != l.HasPos || old.X != l.X || old.Y != l.Y))) Invalidate();
+            if (old == null || old.Scan != l.Scan || (l.InInstance && (old.HasPos != l.HasPos || old.HasFacing != l.HasFacing || old.X != l.X || old.Y != l.Y))) Invalidate();
             if (old == null || old.LiveRect != l.LiveRect) { DropFit(); UpdateThumb(); Invalidate(); }
             if (Dungeon != wasDungeon || Live != wasLive) { DropFit(); UpdateThumb(); Invalidate(); }
             CopyMap(l);
@@ -1911,7 +2015,7 @@ namespace MinimapMonitor2
             using (Pen ring = new Pen(Color.FromArgb(faded ? 90 : 255, Theme.Blue), 2)) g.DrawEllipse(ring, -26, -26, 52, 52);
             if (!link.HasFacing)
             {
-                // DungeonJournal da locul, nu si directia: punct in loc de sageata.
+                // Directia nu se stie (DungeonJournal nu o da, sau sageata de pe minimap nu se vede clar): punct in loc de sageata.
                 using (Brush b = new SolidBrush(Color.FromArgb(faded ? 90 : 255, Theme.Orange))) g.FillEllipse(b, -10, -10, 20, 20);
                 using (Pen p = new Pen(Color.FromArgb(faded ? 110 : 255, Color.Black), 2)) g.DrawEllipse(p, -10, -10, 20, 20);
                 g.Restore(st);
@@ -1919,8 +2023,8 @@ namespace MinimapMonitor2
             }
             g.RotateTransform((float)-facing);
             PointF[] tri = new PointF[] { new PointF(0, -19), new PointF(13, 15), new PointF(0, 7), new PointF(-13, 15) };
-            using (Brush b = new SolidBrush(Theme.Orange)) g.FillPolygon(b, tri);
-            using (Pen p = new Pen(Color.Black, 2)) g.DrawPolygon(p, tri);
+            using (Brush b = new SolidBrush(Color.FromArgb(faded ? 90 : 255, Theme.Orange))) g.FillPolygon(b, tri);
+            using (Pen p = new Pen(Color.FromArgb(faded ? 110 : 255, Color.Black), 2)) g.DrawPolygon(p, tri);
             g.Restore(st);
         }
 
