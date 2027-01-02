@@ -930,7 +930,8 @@ local function Build()
     local name = Text(f, 16, "HdR Map", INK, MEDIUM)
     name:SetPoint("LEFT", f, "TOPLEFT", SIDE + 38, -TOP / 2)
     local get = C_AddOns and C_AddOns.GetAddOnMetadata
-    Text(f, 13, tostring(get and get("HdRMap", "Version") or ""), GREY):SetPoint("LEFT", name, "RIGHT", 10, -1)
+    local version = Text(f, 13, tostring(get and get("HdRMap", "Version") or ""), GREY)
+    version:SetPoint("LEFT", name, "RIGHT", 10, -1)
     local close = CreateFrame("Button", nil, f)
     close:SetSize(36, 36)
     close:SetPoint("CENTER", f, "TOPRIGHT", -SIDE - 7, -TOP / 2)
@@ -970,7 +971,8 @@ local function Build()
         end)
         tabs[i], wide = b, wide + b.w + (i > 1 and 28 or 0)
     end
-    local at = (W - wide) / 2 + 14
+    local function Wide(t) local w = Plain(t:GetStringWidth()) return type(w) == "number" and w or 90 end
+    local at = math.max((W - wide) / 2 + 14, SIDE + 38 + Wide(name) + 10 + Wide(version) + 30)  -- clear of the version
     for _, b in ipairs(tabs) do b:SetPoint("TOPLEFT", at, 0) at = at + b.w + 28 end
     -- the edge goes last, over the plates
     local rim = CreateFrame("Frame", nil, f)
