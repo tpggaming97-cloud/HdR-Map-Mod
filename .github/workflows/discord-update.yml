@@ -85,7 +85,7 @@ jobs:
           WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
           VERSION: ${{ steps.check.outputs.version }}
           ADDON: HdR Map
-          URL: https://github.com/tpggaming97-cloud/HdR-Map-Mod/archive/refs/heads/main.zip
+          URL: https://github.com/tpggaming97-cloud/HdR-Map/archive/refs/heads/main.zip
           CARD: 'HdRMapMod/fonts/Outfit-Medium.ttf #1D1206 #F2A154'
         run: |
           if [ -z "$WEBHOOK" ]; then echo "::error::Add the DISCORD_WEBHOOK secret in Settings > Secrets and variables > Actions"; exit 1; fi
