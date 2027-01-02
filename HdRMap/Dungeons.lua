@@ -396,7 +396,7 @@ ns.Dungeons = {
 			{ name = "Shadowforge City", tiles = "BlackrockDepths\\BlackrockDepths2_",
 				bosses = {
 					{ 8, 542.7, 644.8, "Pyromancer Loregrain", 542.7, 623.8 },
-					{ 9, 608.1, 449.9, "Warder Stilgiss", 608.1, 470.9 },
+					{ 9, 600.4, 436.7, "Warder Stilgiss", 620.4, 415.7 },
 					{ 10, 506.7114, 470.8064, "Hurley Blackbreath", 506.7114, 491.8064 },
 					{ 11, 533.5, 433.6, "Phalanx", 553.5, 454.6 },
 					{ 12, 481.7, 423.1, "Ribbly Screwspigot", 421.7, 402.1 },
@@ -408,6 +408,7 @@ ns.Dungeons = {
 					{ 18, 818.9, 79.3, "Magmus", 818.9, 100.3 },
 					{ 19, 934.1, 97.2, "Emperor Dagran Thaurissan", 934.1, 118.2 },
 					{ 20, 932.8, 59.2, "Princess Moira Bronzebeard", 932.8, 38.2 },
+					{ 22, 619.5, 469.5, "The Vault", 619.5, 490.5 },
 				},
 				doors = {  } },
 		},
@@ -689,8 +690,9 @@ ns.Dungeons = {
 				doors = {  } },
 			{ name = "Prison of Immol'Thar", tiles = "DireMaul\\DireMaul4_",
 				bosses = {
-					{ 9, 350.8, 384.9, "Immol'thar", 350.8, 405.9 },
+					{ 9, 356.6, 367.5, "Immol'thar", 356.6, 346.5 },
 					{ 10, 600, 156.8, "Prince Tortheldrin", 600, 177.8 },
+					{ 19, 344.6, 403.5, "Lord Hel'nurath", 344.6, 424.5 },
 				},
 				doors = {  } },
 			{ name = "Gordok Commons", tiles = "DireMaul\\DireMaul1_",
