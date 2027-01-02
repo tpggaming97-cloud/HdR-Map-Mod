@@ -4,17 +4,19 @@
 
 Harta de dungeon din World of Warcraft: Forever, cu bossii și poziția ta live, pe al doilea monitor. Apare singură când intri într-un dungeon și se ascunde când ieși.
 
-Are două părți, și îți trebuie amândouă:
+## ⬇️ [Descarcă HdR-Map.zip](https://github.com/tpggaming97-cloud/HdR-Map/raw/main/HdR-Map.zip)
+
+Are două părți, și îți trebuie amândouă. Arhiva le conține pe ambele:
 
 | Fișier | Ce face |
 | --- | --- |
 | `HdRMap/` | Addonul din joc (Interface 16001). Doarme până intri într-un dungeon. |
 | `HdR Map.exe` | Programul pentru Windows, care arată harta pe monitorul 2. |
-| `HdR Map.cmd` | Același program, cu tot codul la vedere. Îți trebuie doar dacă Windows blochează `.exe`-ul; la pornire deschide o clipă o fereastră PowerShell. |
+| [`HdR Map.cmd`](HdR%20Map.cmd) | Nu e în arhivă. Același program, cu tot codul la vedere. Îți trebuie doar dacă Windows blochează `.exe`-ul; la pornire deschide o clipă o fereastră PowerShell. |
 
 ## Instalare
 
-1. Descarcă proiectul: **Code → Download ZIP**, apoi click dreapta pe arhivă → **Extract All**.
+1. [Descarcă HdR-Map.zip](https://github.com/tpggaming97-cloud/HdR-Map/raw/main/HdR-Map.zip), apoi click dreapta pe arhivă → **Extract All**.
 2. Copiază folderul `HdRMap` în `World of Warcraft\_forever_\Interface\AddOns`.
 3. Opțional, dar recomandat: instalează și [DungeonJournal](https://www.curseforge.com/wow/addons/dungeonjournal). Fără el nu ai poziția live în dungeon, doar planul și, unde se poate, camera în care ești.
 4. Pornește jocul și verifică la **AddOns** că `HdR Map` e bifat.
@@ -147,4 +149,4 @@ Poziția live din dungeon e calculată de DungeonJournal, nu de acest proiect; a
 
 Bossii, etajele și camerele din planurile de rezervă vin din [DungeonPlanner](https://github.com/xdk78/DungeonPlanner) și sursele lui (licență MIT, vezi `HdRMap/LICENSES.txt`). Fontul ferestrei este [Outfit](https://github.com/Outfitio/Outfit-Fonts) (SIL Open Font License, vezi `HdRMap/fonts/OFL.txt`). Imaginile dungeonurilor sunt ale Blizzard și le desenează jocul din fișierele lui; niciuna nu e inclusă aici.
 
-`tools/build_exe.ps1` face `HdR Map.exe` din codul aflat în `HdR Map.cmd`, cu compilatorul inclus în Windows. `tools/build_dungeons.py` regenerează `Dungeons.lua`, iar `python3 tests/run.py` testează addonul într-un joc simulat (are nevoie de `texlua`).
+`tools/build_exe.ps1` face `HdR Map.exe` din codul aflat în `HdR Map.cmd`, cu compilatorul inclus în Windows. `tools/pack_zip.py` face arhiva de descărcat; pe GitHub se reface singură când se schimbă addonul sau programul. `tools/build_dungeons.py` regenerează `Dungeons.lua`, iar `python3 tests/run.py` testează addonul într-un joc simulat (are nevoie de `texlua`).
