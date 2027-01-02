@@ -1643,13 +1643,20 @@ namespace MinimapMonitor2
 
         int bossSize = 100;                      // la fel, pentru bossi
         bool bossNames = true;
-        Rectangle bossSmaller, bossBigger;
+        int textSize = 100;                      // si pentru numele lor
+        Rectangle bossSmaller, bossBigger, textSmaller, textBigger;
         Dictionary<int, Bitmap> faces = new Dictionary<int, Bitmap>();   // fetele bossilor din dungeon-ul facesOf, rotunde
         int facesOf;
 
         void GrowBosses(int by)
         {
             bossSize = Math.Max(MenuView.MinArrow, Math.Min(MenuView.MaxArrow, bossSize + by));
+            DropFit(); SaveConfig(); Invalidate();
+        }
+
+        void GrowNames(int by)
+        {
+            textSize = Math.Max(MenuView.MinArrow, Math.Min(MenuView.MaxArrow, textSize + by));
             DropFit(); SaveConfig(); Invalidate();
         }
 
@@ -1699,7 +1706,7 @@ namespace MinimapMonitor2
                 float size = 34 * much;
                 foreach (Floor.Boss o in f.Bosses)
                     if (o != b) size = Math.Min(size, Math.Max(20 * Math.Min(1, much), (float)Math.Sqrt((o.X - b.X) * (o.X - b.X) + (o.Y - b.Y) * (o.Y - b.Y))));
-                float r = size / 2 * u, x = left + b.X * u, y = top + b.Y * v, ring = Math.Max(1.5f, r * 0.12f);
+                float r = size / 2 * u, x = left + b.X * u, y = top + b.Y * v, ring = Math.Max(1f, r * 0.06f);
                 Bitmap face;
                 using (Brush back = new SolidBrush(Theme.Orange)) g.FillEllipse(back, x - r, y - r, r * 2, r * 2);
                 r -= ring;
@@ -1726,11 +1733,31 @@ namespace MinimapMonitor2
             if (bossNames)
                 foreach (Floor.Boss b in f.Bosses)
                 {
-                    float px = Math.Max(10, 12 * u * (0.5f + much / 2));
+                    float px = Math.Max(6, 12 * u * textSize / 100f);
                     Outlined(g, b.Name, px, Theme.Text, left + b.TextX * u, top + b.Y * v + Math.Sign(b.TextY - b.Y) * (17 * much * u + px * 0.62f));
                 }
             Outlined(g, f.Title, Math.Max(11, 15 * u), Theme.Orange, left + w / 2, top + h - Math.Max(11, 15 * u));
-            foreach (PointF d in f.Doors) Outlined(g, "ENTRANCE", Math.Max(10, 13 * u), Color.FromArgb(0x66, 0xF2, 0x7A), left + d.X * u, top + d.Y * v);
+            foreach (PointF d in f.Doors) Entrance(g, left + d.X * u, top + d.Y * v, Math.Max(18, 26 * u));
+        }
+
+        // Intrarea: o usa verde cu o sageata spre ea, intr-un patrat cu latura size si mijlocul in x, y. La fel e si i_entrance.tga.
+        static void Entrance(Graphics g, float x, float y, float size)
+        {
+            GraphicsState was = g.Save();
+            g.TranslateTransform(x - size / 2, y - size / 2);
+            g.ScaleTransform(size / 64, size / 64);
+            Color green = Color.FromArgb(0x66, 0xF2, 0x7A);
+            using (Brush back = new SolidBrush(Color.FromArgb(235, 0x12, 0x14, 0x17))) g.FillEllipse(back, 2, 2, 60, 60);
+            using (Pen ring = new Pen(green, 3)) g.DrawEllipse(ring, 3.5f, 3.5f, 57, 57);
+            using (GraphicsPath door = new GraphicsPath())
+            using (Pen p = new Pen(green, 4.5f))
+            {
+                p.LineJoin = LineJoin.Round; p.StartCap = p.EndCap = LineCap.Round;
+                door.AddLine(31, 47, 46, 47); door.AddLine(46, 47, 46, 17); door.AddLine(46, 17, 31, 17);
+                g.DrawPath(p, door);
+                g.DrawLine(p, 14, 32, 34, 32); g.DrawLine(p, 27, 24.5f, 34.5f, 32); g.DrawLine(p, 27, 39.5f, 34.5f, 32);
+            }
+            g.Restore(was);
         }
 
         // Text alb cu margine neagra, cu mijlocul in x, y.
@@ -2519,7 +2546,7 @@ namespace MinimapMonitor2
                     long v = m.LParam.ToInt64();
                     Point p = PointToClient(new Point((short)(v & 0xFFFF), (short)((v >> 16) & 0xFFFF)));
                     const int edge = 12;
-                    if (smaller.Contains(p) || bigger.Contains(p) || bossSmaller.Contains(p) || bossBigger.Contains(p)) { m.Result = new IntPtr(1); return; }   // butoanele de pe harta
+                    if (smaller.Contains(p) || bigger.Contains(p) || bossSmaller.Contains(p) || bossBigger.Contains(p) || textSmaller.Contains(p) || textBigger.Contains(p)) { m.Result = new IntPtr(1); return; }   // butoanele de pe harta
                     bool l = p.X < edge, r = p.X >= ClientSize.Width - edge;
                     bool t = p.Y < edge, b = p.Y >= ClientSize.Height - edge;
                     int hit = mapFull ? 1 : 2;   // interior: fix pe tot monitorul, mutabil ca fereastra
@@ -2582,12 +2609,13 @@ namespace MinimapMonitor2
             if (e.Button != MouseButtons.Left || mode != Mode.Map) return;
             if (smaller.Contains(e.Location)) GrowArrow(-10); else if (bigger.Contains(e.Location)) GrowArrow(10);
             else if (bossSmaller.Contains(e.Location)) GrowBosses(-10); else if (bossBigger.Contains(e.Location)) GrowBosses(10);
+            else if (textSmaller.Contains(e.Location)) GrowNames(-10); else if (textBigger.Contains(e.Location)) GrowNames(10);
         }
 
         protected override void OnMouseDoubleClick(MouseEventArgs e)
         {
             base.OnMouseDoubleClick(e);
-            if (smaller.Contains(e.Location) || bigger.Contains(e.Location) || bossSmaller.Contains(e.Location) || bossBigger.Contains(e.Location)) return;
+            if (smaller.Contains(e.Location) || bigger.Contains(e.Location) || bossSmaller.Contains(e.Location) || bossBigger.Contains(e.Location) || textSmaller.Contains(e.Location) || textBigger.Contains(e.Location)) return;
             if (e.Button == MouseButtons.Left) ToggleFull();
         }
 
@@ -2739,6 +2767,8 @@ namespace MinimapMonitor2
                 case Keys.Right: if (mode == Mode.Map) GrowArrow(10); else Nudge(1, 0, 0); return true;
                 case Keys.Up: if (mode == Mode.Map) GrowBosses(10); else Nudge(0, -1, 0); return true;
                 case Keys.Down: if (mode == Mode.Map) GrowBosses(-10); else Nudge(0, 1, 0); return true;
+                case Keys.Oemcomma: if (mode == Mode.Map) GrowNames(-10); return true;
+                case Keys.OemPeriod: if (mode == Mode.Map) GrowNames(10); return true;
                 case Keys.N: if (mode != Mode.Map) break; bossNames = !bossNames; DropFit(); SaveConfig(); Invalidate(); return true;
                 case Keys.Add: case Keys.Oemplus: case Keys.Oemplus | Keys.Shift: ZoomBy(true); return true;
                 case Keys.Subtract: case Keys.OemMinus: ZoomBy(false); return true;
@@ -2755,14 +2785,14 @@ namespace MinimapMonitor2
                 using (Pen rim = new Pen(Theme.Orange, 2)) e.Graphics.DrawRectangle(rim, 1, 1, ClientSize.Width - 2, ClientSize.Height - 2);
             }
             string t = status;
-            smaller = bigger = bossSmaller = bossBigger = Rectangle.Empty;
+            smaller = bigger = bossSmaller = bossBigger = textSmaller = textBigger = Rectangle.Empty;
             bool keys = help && ClientSize.Width >= 800 && ClientSize.Height >= 450 && mode != Mode.Menu;
             // Intr-o fereastra mica textul ar acoperi harta.
             if (keys) t += (t.Length > 0 ? "\n\n" : "") + (mode == Mode.Minimap
                 ? "S  -  select minimap\nWheel, + / -  -  zoom\nArrows  -  move\n2  -  Map"
                 : (linked ? (Live || Journal ? "Live dungeon map" : "Addon: connected") : "Addon: sleeping or not found") + (wheelResize ? "\nWheel  -  resize" + (Dungeon ? "" : "\nCtrl + wheel, + / -  -  zoom") : (Dungeon ? "" : "\nWheel, + / -  -  zoom") + "\nCtrl + wheel  -  resize")
                     + "\nP  -  next size\nDrag edges  -  resize\nR / double-click  -  " + (mapFull ? "window" : "full screen")
-                    + (mapFull ? "" : "\nDrag inside  -  move") + (Dungeon ? "\nPageUp / PageDown  -  floor" : "") + "\n1  -  Minimap\nLeft / Right  -  arrow size\nUp / Down  -  boss size\nN  -  " + (bossNames ? "hide" : "show") + " boss names")
+                    + (mapFull ? "" : "\nDrag inside  -  move") + (Dungeon ? "\nPageUp / PageDown  -  floor" : "") + "\n1  -  Minimap\nLeft / Right  -  arrow size\nUp / Down  -  boss size\n<  /  >  -  boss name size\nN  -  " + (bossNames ? "hide" : "show") + " boss names")
                 + "\nM  -  other monitor\nH  -  hide this text\nEsc  -  menu";
             if (t.Length == 0 || mode == Mode.Menu) return;
             Graphics g = e.Graphics;
@@ -2778,8 +2808,8 @@ namespace MinimapMonitor2
                 Theme.DrawText(g, "HdR Map", 18, FontStyle.Regular, Theme.Text, new RectangleF(68, 20, 138, 46), StringAlignment.Near);
                 SizeF z = g.MeasureString(t, f);
                 // Intr-o fereastra scunda raman doar tastele.
-                bool size = keys && mode == Mode.Map && 66 + z.Height + 20 + 86 < ClientSize.Height;
-                float wide = z.Width + 28, high = z.Height + 20 + (size ? 86 : 0);
+                bool size = keys && mode == Mode.Map && 66 + z.Height + 20 + 126 < ClientSize.Height;
+                float wide = z.Width + 28, high = z.Height + 20 + (size ? 126 : 0);
                 g.FillRectangle(back, 20, 66, wide, high);
                 g.FillRectangle(bar, 20, 66, wide, 2);
                 // Starea addonului, verde sau rosie, si tastele folosite des, portocalii.
@@ -2795,9 +2825,10 @@ namespace MinimapMonitor2
                     }
                 if (!size) return;
                 // Marimea sagetii si a bossilor, schimbata pe loc pe harta.
-                int y = (int)(66 + high) - 86;
+                int y = (int)(66 + high) - 126;
                 Sizer(g, "Arrow", arrowSize, y, out smaller, out bigger);
                 Sizer(g, "Bosses", bossSize, y + 40, out bossSmaller, out bossBigger);
+                Sizer(g, "Names", textSize, y + 80, out textSmaller, out textBigger);
             }
         }
 
@@ -2853,6 +2884,7 @@ namespace MinimapMonitor2
                     wheelResize = a[14].Trim() == "1"; onTop = a[15].Trim() == "1";
                     if (a.Length > 16) arrowSize = Math.Max(MenuView.MinArrow, Math.Min(MenuView.MaxArrow, int.Parse(a[16], inv)));
                     if (a.Length > 18) { bossSize = Math.Max(MenuView.MinArrow, Math.Min(MenuView.MaxArrow, int.Parse(a[17], inv))); bossNames = a[18].Trim() == "1"; }
+                    if (a.Length > 19) textSize = Math.Max(MenuView.MinArrow, Math.Min(MenuView.MaxArrow, int.Parse(a[19], inv)));
                 }
                 else if (a.Length > 9 && double.Parse(a[9], inv) > 0) { preset = 4; spot = -1; }   // fereastra dintr-o versiune mai veche
                 if (a.Length > 10)
@@ -2876,7 +2908,7 @@ namespace MinimapMonitor2
                     fromRight.ToString("R", inv), fromTop.ToString("R", inv), side.ToString("R", inv),
                     screenIndex.ToString(inv), help ? "1" : "0", zoom.ToString("R", inv),
                     mapFull ? "1" : "0", winX.ToString("R", inv), winY.ToString("R", inv), winW.ToString("R", inv), winH.ToString("R", inv), auto ? "1" : "0",
-                    preset.ToString(inv), spot.ToString(inv), wheelResize ? "1" : "0", onTop ? "1" : "0", arrowSize.ToString(inv), bossSize.ToString(inv), bossNames ? "1" : "0" }));
+                    preset.ToString(inv), spot.ToString(inv), wheelResize ? "1" : "0", onTop ? "1" : "0", arrowSize.ToString(inv), bossSize.ToString(inv), bossNames ? "1" : "0", textSize.ToString(inv) }));
             }
             catch (IOException) { }
             catch (UnauthorizedAccessException) { }
