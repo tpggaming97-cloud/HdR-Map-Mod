@@ -345,10 +345,12 @@ namespace MinimapMonitor2
         public const float W = 600, H = 488;
         const float Top0 = 96, L = 24, R = 576;
         public static readonly string[] Sizes = { "Full", "Large", "Medium", "Small" };
+        public const int MinArrow = 50, MaxArrow = 200;
         static readonly string[] Spots = { "Top left", "Top", "Top right", "Left", "Center", "Right", "Bottom left", "Bottom", "Bottom right" };
 
         // Ce arata meniul; le pune fereastra principala.
         public bool Auto, WheelResize, OnTop, Help;
+        public int ArrowSize = 100;              // marimea sagetii jucatorului, in procente
         public int SizeAt, SpotAt, Percent;      // SizeAt: 0 tot monitorul, 1-3 presetari, 4 facuta de mana
         public string MonitorName = "";
 
@@ -378,6 +380,8 @@ namespace MinimapMonitor2
             settings.Add(new Spot("wheel1", 476, 272, 100, 42));
             settings.Add(new Spot("ontop", L, 326, R - L, 54));
             settings.Add(new Spot("help", L, 381, R - L, 54));
+            settings.Add(new Spot("arrow0", 406, 441, 42, 40));
+            settings.Add(new Spot("arrow1", 534, 441, 42, 40));
             settings.Add(new Spot("home", 20, 26, 44, 44));
             settings.Add(new Spot("close", 536, 26, 44, 44));
             ask.Add(new Spot("yes", 120, 290, 170, 58));
@@ -519,10 +523,11 @@ namespace MinimapMonitor2
                 new RectangleF(300, 405, R - 296, 58), StringAlignment.Far);
         }
 
-        static void Arrow(Graphics g, Color c, float x, float y, float turn)
+        static void Arrow(Graphics g, Color c, float x, float y, float turn, float size = 1)
         {
             GraphicsState st = g.Save();
             g.TranslateTransform(x, y);
+            g.ScaleTransform(size, size);
             g.RotateTransform(turn);
             using (Brush b = new SolidBrush(c))
                 g.FillPolygon(b, new PointF[] { new PointF(0, -16), new PointF(10, 13), new PointF(0, 6), new PointF(-10, 13) });
@@ -587,8 +592,21 @@ namespace MinimapMonitor2
             Put(g, "Show the keys on the map", 18, FontStyle.Regular, Ink("help"), L - 4, 381, 54);
             Switch(g, 408, Help);
             Rule(g, L, R, 435);
-            Theme.DrawText(g, "You can also drag the map by its edges, or move it from inside.", 14, FontStyle.Regular, Theme.Muted,
-                new RectangleF(L, 440, R - L, 36), StringAlignment.Center);
+            Put(g, "Arrow size", 18, FontStyle.Regular, Theme.Text, L - 4, 434, 54);
+            Arrow(g, Theme.Orange, 372, 463, 0, ArrowSize / 155f);
+            Theme.DrawText(g, ArrowSize + "%", 18, FontStyle.Regular, Theme.Text, new RectangleF(448, 441, 86, 40), StringAlignment.Center);
+            foreach (Spot b in settings)
+            {
+                if (!b.Id.StartsWith("arrow", StringComparison.Ordinal)) continue;
+                bool more = b.Id == "arrow1", can = more ? ArrowSize < MaxArrow : ArrowSize > MinArrow;
+                Theme.DrawBox(g, b.Box, 6, Theme.Card, can && hover == b.Id ? Theme.Orange : Theme.Line);
+                float mx = b.Box.X + b.Box.Width / 2, my = b.Box.Y + b.Box.Height / 2;
+                using (Pen p = new Pen(can ? Theme.Text : Theme.Edge, 2))
+                {
+                    g.DrawLine(p, mx - 7, my, mx + 7, my);
+                    if (more) g.DrawLine(p, mx, my - 7, mx, my + 7);
+                }
+            }
         }
 
         void DrawConfirm(Graphics g)
@@ -1459,6 +1477,7 @@ namespace MinimapMonitor2
         double winX, winY, winW, winH;
         int preset = 2, spot = 4;      // 1-3 = PresetPart, 4 = facuta de mana; locul 0-8, -1 = mutata de mana
         bool wheelResize, onTop;
+        int arrowSize = 100;                     // procente
         static readonly double[] PresetPart = { 1, 0.8, 0.6, 0.4 };
         Size lastClient = Size.Empty;
         readonly string cfg = Path.Combine(Path.Combine(
@@ -1651,6 +1670,7 @@ namespace MinimapMonitor2
             else if (id == "no" || id == "home") menu.Page = Page.Home;
             else if (id == "ontop") { onTop = !onTop; SaveConfig(); }
             else if (id == "help") { help = !help; SaveConfig(); }
+            else if (id == "arrow0" || id == "arrow1") { arrowSize = Math.Max(MenuView.MinArrow, Math.Min(MenuView.MaxArrow, arrowSize + (id == "arrow1" ? 25 : -25))); SaveConfig(); }
             else if (id == "wheel0" || id == "wheel1") { wheelResize = id == "wheel1"; SaveConfig(); }
             else if (id.StartsWith("size", StringComparison.Ordinal)) UsePreset(id[4] - '0');
             else if (id.StartsWith("spot", StringComparison.Ordinal)) UseSpot(id[4] - '0');
@@ -1659,7 +1679,7 @@ namespace MinimapMonitor2
         // Meniul arata mereu setarile de acum.
         void SyncMenu()
         {
-            menu.Auto = auto; menu.WheelResize = wheelResize; menu.OnTop = onTop; menu.Help = help;
+            menu.Auto = auto; menu.WheelResize = wheelResize; menu.OnTop = onTop; menu.Help = help; menu.ArrowSize = arrowSize;
             menu.SizeAt = mapFull ? 0 : preset;
             menu.SpotAt = spot;
             menu.Percent = (int)Math.Round(winH * 100);
@@ -2010,9 +2030,8 @@ namespace MinimapMonitor2
             g.SmoothingMode = SmoothingMode.AntiAlias;
             g.TranslateTransform((float)(left + ax * w), (float)(top + ay * h));
             float u = Math.Max(0.6f, ClientSize.Height / 1080f);
+            u *= arrowSize / 100f;
             g.ScaleTransform(u, u);
-            using (Brush glow = new SolidBrush(Color.FromArgb(faded ? 20 : 70, Theme.Blue))) g.FillEllipse(glow, -26, -26, 52, 52);
-            using (Pen ring = new Pen(Color.FromArgb(faded ? 90 : 255, Theme.Blue), 2)) g.DrawEllipse(ring, -26, -26, 52, 52);
             if (!link.HasFacing)
             {
                 // Directia nu se stie (DungeonJournal nu o da, sau sageata de pe minimap nu se vede clar): punct in loc de sageata.
@@ -2496,6 +2515,7 @@ namespace MinimapMonitor2
                     preset = Math.Max(1, Math.Min(4, int.Parse(a[12], inv)));
                     spot = Math.Max(-1, Math.Min(8, int.Parse(a[13], inv)));
                     wheelResize = a[14].Trim() == "1"; onTop = a[15].Trim() == "1";
+                    if (a.Length > 16) arrowSize = Math.Max(MenuView.MinArrow, Math.Min(MenuView.MaxArrow, int.Parse(a[16], inv)));
                 }
                 else if (a.Length > 9 && double.Parse(a[9], inv) > 0) { preset = 4; spot = -1; }   // fereastra dintr-o versiune mai veche
                 if (a.Length > 10)
@@ -2519,7 +2539,7 @@ namespace MinimapMonitor2
                     fromRight.ToString("R", inv), fromTop.ToString("R", inv), side.ToString("R", inv),
                     screenIndex.ToString(inv), help ? "1" : "0", zoom.ToString("R", inv),
                     mapFull ? "1" : "0", winX.ToString("R", inv), winY.ToString("R", inv), winW.ToString("R", inv), winH.ToString("R", inv), auto ? "1" : "0",
-                    preset.ToString(inv), spot.ToString(inv), wheelResize ? "1" : "0", onTop ? "1" : "0" }));
+                    preset.ToString(inv), spot.ToString(inv), wheelResize ? "1" : "0", onTop ? "1" : "0", arrowSize.ToString(inv) }));
             }
             catch (IOException) { }
             catch (UnauthorizedAccessException) { }

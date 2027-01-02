@@ -118,7 +118,7 @@ La primul **Minimap** dai click pe centrul minimapului și tragi până la margi
 | `H` | Ascunde textul |
 | `Esc` | Meniu, apoi închidere |
 
-În setări alegi mărimea hărții (Full, Large, Medium, Small), locul ei pe monitor, ce face rotița și dacă stă peste celelalte ferestre. Harta se redimensionează și trăgând de margini sau colțuri. Când e fereastră, o muți trăgând de interior. Mărimea și locul se salvează.
+În setări alegi mărimea hărții (Full, Large, Medium, Small), locul ei pe monitor, ce face rotița, dacă stă peste celelalte ferestre și cât de mare e săgeata ta (50-200%). Harta se redimensionează și trăgând de margini sau colțuri. Când e fereastră, o muți trăgând de interior. Mărimea și locul se salvează.
 
 ## Dacă nu merge
 
