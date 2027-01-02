@@ -116,3 +116,8 @@ CMaNGOS Classic-DB, https://github.com/cmangos/classic-db
 AllTheThings, https://github.com/ATTWoWAddon/AllTheThings
 Used for: looking up the numbers by which the game knows the bosses (Faces.lua). No code or text of theirs is included.
 The faces themselves are drawn by the game.
+
+
+QuestieDB, https://github.com/Questie/Questie
+Used for: checking the names and numbers of the rare monsters (Bosses.lua). No code or text of theirs is included.
+The numbers of the fights are from the game's own tables (wago.tools).

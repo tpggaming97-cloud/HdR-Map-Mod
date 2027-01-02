@@ -16,4 +16,6 @@ Rooms1602.lua
 Faces.lua
 Position.lua
 HdRMap.lua
+Bosses.lua
 Menu.lua
+Tracker.lua

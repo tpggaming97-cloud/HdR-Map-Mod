@@ -112,6 +112,10 @@ local function Switch(parent, get, set)
     return b
 end
 
+-- The tracker is drawn with the same blocks.
+ns.UI = { Text = Text, Fill = Fill, Picture = Picture, Rounded = Rounded, LIGHT = LIGHT, MEDIUM = MEDIUM,
+    BACK = BACK, LINE = LINE, INK = INK, GREY = GREY, ORANGE = ORANGE, LIVE = LIVE, MISS = MISS }
+
 -- Two words, one of them chosen
 local function Choice(parent, list, get, set)
     local f = CreateFrame("Frame", nil, parent)
@@ -190,6 +194,8 @@ ns.Commands = {
     { "scan", "Save all maps", "In a city, about four minutes", "saves all dungeon maps (in a city, four minutes)", "i_scan", "Start", nil, nil, "Save maps" },
     { "photo", "New pictures", "If a map is missing or looks wrong", "takes the map pictures again", "i_photo", "Reset", nil, nil, "Pictures" },
     { "status", "Status in chat", "What the addon sees right now", "what the addon sees right now", "i_status", "Show", nil, nil, "Status" },
+    { "tracker", "Tracker", "Time, XP, loot and bosses in dungeons", "shows or hides the tracker in dungeons", "i_tracker", nil,
+        function() return ns.TrackerOn() end, nil, "Tracker" },
 }
 local FULL = { "menu", "This window", "Home, quick menu, keys and guide", "", "i_menu", "Open", nil, nil, "Window" }
 
@@ -662,12 +668,12 @@ local function QuickPage()
     title:SetPoint("LEFT")
     local about = Text(bar, 13, "", GREY)
     about:SetPoint("LEFT", title, "RIGHT", 12, 0)
-    local REST = "click to add or remove, a new one goes last"
+    local REST = "click to add or remove"
     about:SetText(REST)
     for i, c in ipairs(all) do
         local b = CreateFrame("Button", nil, bar)
         b:SetSize(40, 40)
-        b:SetPoint("RIGHT", -(#all - i) * 47, 0)
+        b:SetPoint("RIGHT", -(#all - i) * 45, 0)
         local edge = Rounded(b, "BORDER", "r_line")
         local icon = Picture(b, c[5], 22)
         icon:SetPoint("CENTER")

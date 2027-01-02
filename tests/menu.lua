@@ -47,7 +47,7 @@ C_AddOns = { GetAddOnMetadata = function() return "2" end }; C_ChatInfo = { Regi
 C_Map = { GetBestMapForUnit = function() return 1411 end, GetAreaInfo = function() end, GetPlayerMapPosition = function() return { x = 0.4, y = 0.6, GetXY = function() return 0.4, 0.6 end } end }
 local echo = print; print = function(...) log[#log + 1] = table.concat({ ... }, " ") end
 local ns = {}
-for _, f in ipairs({ "Dungeons.lua", "Markers.lua", "Places.lua", "Rooms.lua", "Faces.lua", "Position.lua", "HdRMap.lua", "Menu.lua" }) do assert(loadfile(dir .. "/" .. f))("HdRMap", ns) end
+for _, f in ipairs({ "Dungeons.lua", "Markers.lua", "Places.lua", "Rooms.lua", "Faces.lua", "Position.lua", "HdRMap.lua", "Bosses.lua", "Menu.lua", "Tracker.lua" }) do assert(loadfile(dir .. "/" .. f))("HdRMap", ns) end
 local function event(e) for _, w in ipairs(all) do if w.scripts.OnEvent and w ~= HdRMapFrame then w.scripts.OnEvent(w, e) end end end
 local off = {}
 C_AddOns.IsAddOnLoaded = function(n) return n == "HdRMapMod" and not off[n] end; C_AddOns.DisableAddOn = function(n) off[n] = true end
