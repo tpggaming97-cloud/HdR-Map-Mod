@@ -18,7 +18,7 @@ Are două părți, și îți trebuie amândouă. Arhiva le conține pe ambele:
 
 1. [Descarcă HdR-Map.zip](https://github.com/tpggaming97-cloud/HdR-Map/raw/main/HdR-Map.zip), apoi click dreapta pe arhivă → **Extract All**.
 2. Copiază folderul `HdRMap` în `World of Warcraft\_forever_\Interface\AddOns`.
-3. Opțional, dar recomandat: instalează și [DungeonJournal](https://www.curseforge.com/wow/addons/dungeonjournal). Fără el nu ai poziția live în dungeon, doar planul și, unde se poate, camera în care ești.
+3. Atât. [DungeonJournal](https://www.curseforge.com/wow/addons/dungeonjournal) nu mai e necesar. Dacă îl ai deja, poate rămâne: atunci HdR Map folosește harta și poziția lui, ca înainte.
 4. Pornește jocul și verifică la **AddOns** că `HdR Map` e bifat.
 5. În opțiunile jocului, pune afișarea pe **Windowed** sau **Windowed (Fullscreen)**.
 6. Deschide `HdR Map.exe` și pornește **Open by itself in dungeons**. Poți lăsa meniul deschis sau îl ascunzi lângă ceas: **X**, apoi **No, just hide it until a dungeon**.
@@ -29,6 +29,7 @@ Verificare: scrie `/hdrmap` în chat. Se deschide fereastra addonului, iar în *
 
 ## Noutăți pe versiuni
 
+- **0.3.0.0 beta**: poziția live fără DungeonJournal, hartă mică proprie, poze făcute singure pentru toate etajele
 - **0.2.0.2 beta**: meniu nou în program, setări, mărimi presetate pentru hartă, harta se deschide singură la scanare și nu mai acoperă jocul
 - **0.2.0.1 beta**: reparații la harta mică, poze, scanare, oprire și taste
 - **0.2.0 beta**: design complet nou pentru fereastră, distanță și orientare la meniul rapid, logo nou
@@ -47,8 +48,10 @@ Verificare: scrie `/hdrmap` în chat. Se deschide fereastra addonului, iar în *
 
 1. După ce pornești PC-ul, deschide o dată `HdR Map.exe`. Addonul nu poate porni programe.
 2. Intră într-un dungeon. Harta apare singură pe monitorul 2.
-3. Prima dată în fiecare dungeon și pe fiecare etaj, deschide harta (`M`) o secundă, fără zoom, apoi închide-o. Poza rămâne salvată.
+3. Prima dată pe fiecare etaj, planul apare o dată în joc, circa două secunde, în afara luptei. Atunci i se face poza pentru monitorul 2. Nu trebuie să deschizi harta.
 4. Când ieși, programul se ascunde singur.
+
+Ca să te găsească repede, nu te uita drept în jos în prima secundă: addonul are nevoie să vadă spre orizont.
 
 Punctul portocaliu ești tu. Dacă devine semitransparent, poziția e veche și se recalculează.
 
@@ -88,8 +91,8 @@ Poți alege comenzile din el, mărimea, distanța, câte stau pe un rând, orien
 | `/hdrmap status` | Arată în chat ce vede addonul acum: harta, poziția, grupul |
 | `/hdrmap help` | Lista comenzilor în chat |
 | `/hdrmap world` | Pornește sau oprește harta live și în open world |
-| `/hdrmap small` | Arată sau ascunde harta mică a lui DungeonJournal |
-| `/hdrmap scan` | Salvează toate planurile de rezervă, pentru când nu ai DungeonJournal. Cam un minut și jumătate, într-un oraș, cu programul deschis pe **Map** |
+| `/hdrmap small` | Arată sau ascunde o hartă mică a dungeonului, în joc. O muți trăgând de ea |
+| `/hdrmap scan` | Salvează dintr-o dată toate planurile. Cam un minut și jumătate, într-un oraș, cu programul deschis pe **Map**. Nu e obligatoriu |
 | `/hdrmap photo` | Reface pozele hărților de dungeon |
 | `/hdrmap off` / `/hdrmap on` | Oprește sau pornește addonul |
 
@@ -124,7 +127,8 @@ La primul **Minimap** dai click pe centrul minimapului și tragi până la margi
 | `/hdrmap` nu răspunde | Addonul nu e bifat la AddOns. Bifează-l și dă `/reload`. |
 | Monitorul 2 rămâne gol în dungeon | Deschide `HdR Map.exe` și verifică să fie pornit **Open by itself in dungeons**. Jocul nu trebuie să fie minimizat. |
 | Harta apare, dar nu se actualizează | După un update, închide programul, deschide-l din nou și dă `/reload` în joc. |
-| Nu apare punctul | Vezi dacă DungeonJournal îl arată pe `M` și dacă „Disable Live Position” e nebifat. |
+| Nu apare punctul | Ridică puțin camera spre orizont și rotește-te. Scrie `/hdrmap status`. Cu DungeonJournal instalat, vezi dacă îl arată el pe `M`. |
+| În dungeonurile noi nu apare punctul | Vezi „Dungeonurile noi” mai jos. |
 | Harta e neclară | Deschide `M` cât mai mare, fără zoom, ține-l o secundă și închide-l. |
 
 ## Cum funcționează
@@ -133,14 +137,20 @@ Addonul desenează în colțul din stânga-sus al jocului o linie foarte subțir
 
 Programul nu folosește internetul, nu citește memoria jocului și nu trimite taste sau clickuri.
 
-Poziția live din dungeon e calculată de DungeonJournal, nu de acest proiect; aici doar se citește unde e punctul lui pe hartă. Niciun cod sau date din DungeonJournal nu sunt incluse. El are nevoie de o hartă deschisă ca să calculeze, așa că addonul îi ține harta mică pornită, dar invizibilă.
+Poziția live din dungeon o calculează addonul. Jocul nu o dă, dar săgeata lui de urmărire arată spre orice stăpân de zbor, oricât de departe. Addonul urmărește pe rând mai mulți, cu săgeata ascunsă, și din direcțiile lor află unde ești. Când ieși, pune la loc ce urmăreai tu. Codul e scris de la zero; nimic din DungeonJournal nu e inclus.
+
+Cât timp ești în dungeon, săgeata jocului spre un quest nu se vede.
+
+### Dungeonurile noi
+
+Pentru dungeonurile apărute în Forever și pentru Scholomance, jocul nu spune unde se potrivește planul. Arăți tu, o singură dată pe etaj: deschizi `M`, ții `Alt` și dai click pe plan exact unde stai. Mergi departe și mai faci o dată. De atunci punctul apare singur.
 
 ## De știut
 
-- În dungeonuri jocul nu dă addonurilor poziția. DungeonJournal o ocolește prin calcul, deci poate întârzia, îngheța 1-2 secunde în luptă sau înceta să meargă după un update al jocului.
+- În dungeonuri jocul nu dă addonurilor poziția, iar addonul o află prin calcul. Când te uiți abrupt în jos poate întârzia câteva secunde, iar un update al jocului o poate opri.
 - Raidurile și battlegroundurile contează ca dungeon.
-- Fără DungeonJournal vezi planurile incluse (37 de instanțe). Cercul **YOU** arată atunci mijlocul camerei, nu poziția exactă, iar unele dungeonuri nu au camere cunoscute.
-- Grupul apare ca puncte în culoarea clasei în open world și pe planurile de rezervă, unde îi vezi doar pe cei care au și ei addonul. Pe harta DungeonJournal nu e desenat.
+- Când poziția nu se poate afla, vezi camera: cercul **YOU** arată mijlocul ei. Unele dungeonuri nu au camere cunoscute.
+- Grupul apare ca puncte în culoarea clasei. În dungeon îi vezi doar pe cei care au și ei addonul. Pe harta lui DungeonJournal nu e desenat.
 - Pe planurile de rezervă pozițiile bossilor sunt aproximative. Scholomance are planul, dar fără bossi. The Underbelly (Dalaran) are bossii, dar fără imagine.
 - Windows sau antivirusul te pot avertiza la prima pornire, pentru că programul nu e semnat. La **Windows protected your PC**: **More info**, apoi **Run anyway**.
 - Proiectul nu e afiliat cu Blizzard și nu e aprobat de Blizzard. Îl folosești pe riscul tău.
@@ -149,4 +159,4 @@ Poziția live din dungeon e calculată de DungeonJournal, nu de acest proiect; a
 
 Bossii, etajele și camerele din planurile de rezervă vin din [DungeonPlanner](https://github.com/xdk78/DungeonPlanner) și sursele lui (licență MIT, vezi `HdRMap/LICENSES.txt`). Fontul ferestrei este [Outfit](https://github.com/Outfitio/Outfit-Fonts) (SIL Open Font License, vezi `HdRMap/fonts/OFL.txt`). Imaginile dungeonurilor sunt ale Blizzard și le desenează jocul din fișierele lui; niciuna nu e inclusă aici.
 
-`tools/build_exe.ps1` face `HdR Map.exe` din codul aflat în `HdR Map.cmd`, cu compilatorul inclus în Windows. `tools/pack_zip.py` face arhiva de descărcat; pe GitHub se reface singură când se schimbă addonul sau programul. `tools/build_dungeons.py` regenerează `Dungeons.lua`, iar `python3 tests/run.py` testează addonul într-un joc simulat (are nevoie de `texlua`).
+`tools/build_exe.ps1` face `HdR Map.exe` din codul aflat în `HdR Map.cmd`, cu compilatorul inclus în Windows. `tools/pack_zip.py` face arhiva de descărcat; pe GitHub se reface singură când se schimbă addonul sau programul. Locurile stăpânilor de zbor și marginile hărților sunt din tabelele jocului, luate de pe [wago.tools](https://wago.tools); `tools/build_markers.py` face din ele `Markers.lua`. `tools/build_dungeons.py` regenerează `Dungeons.lua`, iar `python3 tests/run.py` (și cu `own.lua`) plus `luajit tests/live.lua HdRMap` testează addonul într-un joc simulat (are nevoie de `texlua`).

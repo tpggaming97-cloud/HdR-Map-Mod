@@ -1745,7 +1745,7 @@ namespace MinimapMonitor2
             // Intr-o fereastra mica textul ar acoperi harta.
             if (help && ClientSize.Width >= 800 && ClientSize.Height >= 450 && mode != Mode.Menu) t += (t.Length > 0 ? "\n\n" : "") + (mode == Mode.Minimap
                 ? "S  -  select minimap\nWheel, + / -  -  zoom\nArrows  -  move\n2  -  Map"
-                : (linked ? (Live || Journal ? "DungeonJournal: live map" : "Addon: connected") : "Addon: sleeping or not found") + (wheelResize ? "\nWheel  -  resize\nCtrl + wheel, + / -  -  zoom" : "\nWheel, + / -  -  zoom\nCtrl + wheel  -  resize")
+                : (linked ? (Live || Journal ? "Live dungeon map" : "Addon: connected") : "Addon: sleeping or not found") + (wheelResize ? "\nWheel  -  resize\nCtrl + wheel, + / -  -  zoom" : "\nWheel, + / -  -  zoom\nCtrl + wheel  -  resize")
                     + "\nP  -  next size\nDrag edges  -  resize\nR / double-click  -  " + (mapFull ? "window" : "full screen")
                     + (mapFull ? "" : "\nDrag inside  -  move") + (Dungeon ? "\nPageUp / PageDown  -  floor" : "") + "\n1  -  Minimap"
                     + (Dungeon && !haveRegion ? " (pick it once\n      to see it here too)" : ""))

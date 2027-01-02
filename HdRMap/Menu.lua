@@ -183,7 +183,7 @@ ns.Commands = {
         function() return ns.Info().on end, function(v) return v and "on" or "off" end, "HdR Map" },
     { "world", "Outside dungeons", "Live zone map in the open world too", "live zone map outside dungeons too", "i_world", nil,
         function() return ns.Info().world end, nil, "Outside" },
-    { "small", "Small map", "DungeonJournal's, on this screen too", "DungeonJournal's small map on your screen", "i_small", nil,
+    { "small", "Small map", "The dungeon map on this screen too", "a small dungeon map on your screen", "i_small", nil,
         function() return ns.Info().small end, nil, "Small map" },
     { "scan", "Save all maps", "In a city, about 90 seconds", "saves all dungeon maps (in a city, 90 seconds)", "i_scan", "Start", nil, nil, "Save maps" },
     { "photo", "New pictures", "If a map is missing or looks wrong", "takes the map pictures again", "i_photo", "Reset", nil, nil, "Pictures" },
@@ -561,7 +561,7 @@ local function HomePage()
             place:SetText(name)
         end
         spot:SetText(x and y and ("%.1f, %.1f"):format(x * 100, y * 100)
-            or s.inside and (s.exact and "Exact position, from DungeonJournal" or s.room and "The room you are in" or "No position yet: open and close the map (M) once")
+            or s.inside and (s.exact and (s.own and "Exact position" or "Exact position, from DungeonJournal") or s.room and "The room you are in" or (s.own and "Looking for your position..." or "No position yet: open and close the map (M) once"))
             or "No position here")
         dot:SetShown(x ~= nil and y ~= nil)
         ring:SetShown(x ~= nil and y ~= nil)
@@ -589,7 +589,7 @@ local function HomePage()
         Switch(r, c[7], function() Use(c) end):SetPoint("RIGHT")
     end
     local r = Row("Frame", 3, false, true)
-    for i, v in ipairs({ { "DungeonJournal", "journal", "Found", "Not found" }, { "Dungeon maps", "plans", "Saved", "Not saved yet" } }) do
+    for i, v in ipairs({ { "Live position", "ready", "Ready", "Not available" }, { "Dungeon maps", "plans", "Saved", "Not saved yet" } }) do
         local x = (i - 1) * HALF / 2
         Text(r, 13, v[1], GREY):SetPoint("BOTTOMLEFT", r, "LEFT", x, 1)
         local t = Text(r, 15, "")
@@ -824,7 +824,7 @@ local function GuidePage()
         { "Open the program", "HdR Map.exe, from the link below. Once after every PC start." },
         { "Set the display", "Windowed or Windowed (Fullscreen), in the game options." },
         { "Press AUTO IN DUNGEONS", "In the program. It waits by the clock and shows up by itself." },
-        { "Add DungeonJournal", "It gives your exact position. Without it you see the room.", "journal", "Found", "Not found" },
+        { "Your exact position", "Found by itself. Look around for a moment when you enter.", "ready", "Ready", "Not available" },
         { "Save all maps, once", "In a city, with the program on MAP.", "plans", "Saved", "Not saved yet" },
     }) do
         local r = CreateFrame("Frame", nil, f)

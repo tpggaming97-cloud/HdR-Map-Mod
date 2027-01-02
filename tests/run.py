@@ -1,7 +1,7 @@
-"""Decodes the strip exactly as the window does. usage: python3 run.py"""
-import subprocess, os
+"""Decodes the strip exactly as the window does. usage: python3 run.py [own.lua]"""
+import subprocess, os, shutil, sys
 here = os.path.dirname(os.path.abspath(__file__))
-o = subprocess.run(['texlua', here + '/sim.lua', here + '/../HdRMap'], capture_output=True, text=True)
+o = subprocess.run([shutil.which('texlua') or 'luajit', here + '/' + (sys.argv[1] if len(sys.argv) > 1 else 'sim.lua'), here + '/../HdRMap'], capture_output=True, text=True)
 print(o.stderr[-1500:]); last = None; pages = set(); prev = None
 for L in o.stdout.splitlines():
     tag, _, b = L.partition('\t')
